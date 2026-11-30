@@ -1913,8 +1913,7 @@ function shotPanel(s) {
       body: JSON.stringify({ seconds: sec }),
     })
     s.seconds = sec
-    render(); renderStats()
-    S.sel.clear(); S.sel.add('shot:' + s.id); refreshSel()
+    renderStats()
   }
 
   // 运镜：按引擎的选项写入
@@ -2009,9 +2008,8 @@ function shotPanel(s) {
       })
       if (group === 'move') Object.assign(vid, target)
       else Object.assign(img, target)
-      render(); renderStats()
-      S.sel.clear(); S.sel.add('shot:' + s.id)
-      refreshSel()
+      // 不重绘：卡片里嵌着 <video>，重建会把播放器一起换掉、画面闪一下
+      renderStats()
     }
   })
 
