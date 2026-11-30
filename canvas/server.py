@@ -293,8 +293,11 @@ def app_version():
 def _app_version() -> str:
     import subprocess
     try:
+        # 必须带 CREATE_NO_WINDOW：不带的活 Windows 会给 git 分配一个控制台，
+        # 每刷新一次页面就闪一下黑框（页面加载会调 /api/version）
         r = subprocess.run(["git", "-C", AGENT, "rev-parse", "--short", "HEAD"],
-                           capture_output=True, text=True, timeout=5)
+                           capture_output=True, text=True, timeout=5,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:  # noqa: BLE001
         return ""
