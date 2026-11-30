@@ -1360,8 +1360,11 @@ function bindFields(handler) {
 function selectField(label, group, value) {
   const opts = (S.vocab && S.vocab[group]) || [['', '自动']]
   const cur = value || ''
+  // 统一走 data-role：保存和收尾只有一处逻辑
+  const role = group === 'move' ? 'video.move'
+    : (group === 'light' ? 'image.light_key' : 'image.' + group)
   return `<div class="field"><label>${label}</label>
-    <select data-vocab="${group}">${opts.map(([k, zh]) =>
+    <select data-role="${role}">${opts.map(([k, zh]) =>
       `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(zh)}</option>`).join('')}</select></div>`
 }
 
@@ -1423,7 +1426,7 @@ function moveField(engine, value) {
   const cur = value || ''
   const known = opts.some((o) => o.id === cur)
   return `<div class="field"><label>运镜（H3 方括号指令）</label>
-    <select data-move="1">
+    <select data-role="video.move">
       <option value=""${cur ? '' : ' selected'}>自动</option>
       ${opts.map((o) => `<option value="${o.id}"${o.id === cur ? ' selected' : ''}>${esc(o.zh)}</option>`).join('')}
     </select>
@@ -1435,7 +1438,7 @@ function durationField(engine, value) {
   const opts = e.durations || [4, 6, 8, 10]
   const cur = Number(value) || opts[0]
   return `<div class="field"><label>时长（${esc(e.name || engine)} 支持 ${opts.join(' / ')} 秒）</label>
-    <select data-dur="1">${opts.map((sec) =>
+    <select data-role="seconds">${opts.map((sec) =>
       `<option value="${sec}"${sec === cur ? ' selected' : ''}>${sec} 秒</option>`).join('')}</select>
     ${opts.includes(cur) ? '' : `<div class="meta" style="color:#e0a33a">现在是 ${cur}s，这个引擎不支持，出片会按帧网格对齐</div>`}</div>`
 }
@@ -1904,30 +1907,6 @@ function shotPanel(s) {
     }
   })
 
-  // 时长：按引擎给选项
-  const durSel = insp.querySelector('select[data-dur]')
-  if (durSel) durSel.onchange = async () => {
-    const sec = Number(durSel.value)
-    await api(`/api/shot/${S.ep}/${s.id}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seconds: sec }),
-    })
-    s.seconds = sec
-    renderStats()
-  }
-
-  // 运镜：按引擎的选项写入
-  const mvSel = insp.querySelector('select[data-move]')
-  if (mvSel) mvSel.onchange = async () => {
-    const v2 = { ...(s.video || {}), move: mvSel.value }
-    await api(`/api/shot/${S.ep}/${s.id}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ video: v2 }),
-    })
-    s.video = v2
-    setGenStatus(mvSel.value ? `运镜：${mvSel.options[mvSel.selectedIndex].text}` : '运镜：自动')
-  }
-
   // 视频引擎：单镜覆盖
   const engSel = insp.querySelector('select[data-engine]')
   if (engSel) engSel.onchange = async () => {
@@ -1989,29 +1968,6 @@ function shotPanel(s) {
       setGenStatus('本镜画风：自定义')
     }
   }
-
-  // 镜头语言下拉：选完直接写固定英文短语，不做二次翻译
-  insp.querySelectorAll('select[data-vocab]').forEach((sel) => {
-    sel.onchange = async () => {
-      const group = sel.dataset.vocab
-      let patch, target
-      if (group === 'move') {
-        target = { ...vid, move: sel.value }
-        patch = { video: target }
-      } else {
-        const key = group === 'light' ? 'light_key' : group
-        target = { ...img, [key]: sel.value }
-        patch = { image: target }
-      }
-      await api(`/api/shot/${S.ep}/${s.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-      })
-      if (group === 'move') Object.assign(vid, target)
-      else Object.assign(img, target)
-      // 不重绘：卡片里嵌着 <video>，重建会把播放器一起换掉、画面闪一下
-      renderStats()
-    }
-  })
 
   // 把 @N 插进动作框（模型只认 the subject in Image N，不认"角色1"）
   // 两个坑：① 点按钮会让 textarea 先失焦，失焦又触发 onchange 保存、面板可能重渲染，
