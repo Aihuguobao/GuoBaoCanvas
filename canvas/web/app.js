@@ -212,7 +212,8 @@ function renderProgress(p) {
     const parts = [pct > 0 ? pct.toFixed(0) + '%' : '启动中']
     if (p.node) parts.push('节点 ' + p.node)
     parts.push('已 ' + secs + 's')
-    if (Number(p.eta) > 1) parts.push('剩约 ' + Math.round(Number(p.eta)) + 's')
+    // 不报「还剩多少秒」：那是按已完成步数线性外推的，不同机器、不同分辨率、
+    // 换采样器都会差很远，报了就是编数字。只给已经发生的：百分比和已用时间。
     if (p.queued) parts.push('排队 ' + p.queued)
     txt.textContent = parts.join(' · ')
     return
