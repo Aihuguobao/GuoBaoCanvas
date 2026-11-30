@@ -269,6 +269,21 @@ def video_prompt(shot: dict, style: str, engine: str = "h3ref") -> str:
     return _h3_official(shot, style, move)
 
 
+def fl2v_anchor(shot: dict) -> tuple[str, str]:
+    """首帧模式手写整段时，景别和运镜要单独给。
+
+    手写框里写的是"这一帧之后怎么演"，构图和机位模型读不到；
+    不补的话选了「全景」「晃动」也白选。返回值都是英文短语，可能为空。
+    """
+    from . import engines as _engines, vocab as _vocab
+
+    v = shot.get("video") or {}
+    img = shot.get("image") or {}
+    framing = str(v.get("shot") or "").strip() or _vocab.english("size", img.get("size") or "")
+    cam = _engines.h3_move(str(v.get("move") or ""))
+    return framing, cam
+
+
 def _h3_official(shot: dict, style: str, move: str) -> str:
     """H3 官方格式：指令行 + 三个核心字段。
 

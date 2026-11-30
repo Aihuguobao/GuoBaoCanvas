@@ -1212,6 +1212,13 @@ function attachHL(ta) {
 }
 
 function renderInspector() {
+  // 局部刷新不能把面板弹回顶部：先记位置再恢复
+  const keep = insp.scrollTop
+  _renderInspector()
+  if (keep > 0) insp.scrollTop = keep
+}
+
+function _renderInspector() {
   if (S.sel.size === 0) { insp.innerHTML = '<div class="empty">选中一个节点</div>'; return }
   if (S.sel.size > 1) { insp.innerHTML = `<div class="empty">已选 ${S.sel.size} 个节点<br>（批量操作下一版接）</div>`; return }
   const key = [...S.sel][0]
@@ -1344,7 +1351,9 @@ async function flushSaves() {
 
 function bindFields(handler) {
   insp.querySelectorAll('[data-role]').forEach((el) => {
-    el.onchange = () => { pendingSave = handler(el.dataset.role, el.value) }
+    // _save(true) = 只落盘，不重绘。插入 @N / 变量时用
+    el._save = (silent) => { pendingSave = handler(el.dataset.role, el.value, silent) }
+    el.onchange = () => el._save(false)
   })
 }
 
@@ -1675,6 +1684,28 @@ function shotPanel(s) {
     <div style="border:1px solid var(--line);border-left:3px solid #3ecf8e;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
     <h3 style="margin:0 0 4px;font-size:12px">② 用这张图出视频 · 点下面的「出视频」</h3>
     <div class="meta" style="margin:0 0 8px">拿上面那张首帧往下演。这里写的是<b>画面怎么动</b>，不是给上图用的。</div>
+    <label class="meta" style="display:flex;align-items:center;gap:5px;margin:0 0 8px;cursor:pointer">
+      <input type="checkbox" id="fl2vShort"${Number((S.data.project || {}).fl2v_short ?? 768) > 0 ? ' checked' : ''}>
+      首帧等比缩到 768 短边出片（关掉按首帧原尺寸，耗时大约翻倍）</label>
+    <div class="row" style="margin:0 0 8px;gap:6px;align-items:center">
+      <button type="button" class="ghost" id="btnKfUpload" style="flex:none;white-space:nowrap"
+              title="用外部做好的图当这一镜的首帧，不用画布生成">上传首帧</button>
+      <span class="meta" style="flex:1;min-width:0">换一镜的首帧：拿外部做好的图，尺寸按图走，不套项目比例</span>
+    </div>
+    <input type="file" id="kfFile" accept="image/png,image/jpeg,image/webp" style="display:none">
+    ${(() => {
+      const st = s.state || {}
+      const kf = String(st.kf || '')
+      if (!kf) {
+        return '<div class="meta" style="margin:0 0 8px">还没有首帧：先在上面「出首帧」，或者用「上传首帧」放一张外部图。</div>'
+      }
+      const stamp = String(st.kf_at || '').slice(5, 16)
+      return `<div class="field" id="kfPreviewBox" style="margin:0 0 8px"><label>当前首帧${st.confirmed_kf ? '（已确认）' : '（未确认）'}</label>
+        <img src="${fpathLive(kf)}" alt="当前首帧"
+             style="display:block;max-width:100%;max-height:220px;width:auto;margin:4px auto;border-radius:6px;border:1px solid var(--line)">
+        <div class="meta" style="word-break:break-all">${esc(shortPath(kf))}${stamp ? ' · ' + esc(stamp) : ''}</div>
+      </div>`
+    })()}
     <div class="field"><label>首帧提示词（这一帧之后怎么演）</label>
       <textarea data-role="video.fl2v_text" style="min-height:170px">${esc(vid.fl2v_text || '')}</textarea></div>
     <div class="field"><label>哪些东西不能变（可空，全剧通用）${helpIcon('project.retention')}</label>
@@ -1817,7 +1848,7 @@ function shotPanel(s) {
     }
   }
 
-  bindFields(async (role, value) => {
+  bindFields(async (role, value, silent) => {
     const patch = {}
     if (role === 'video.seed') {
       const n = parseInt(value, 10)
@@ -1863,9 +1894,14 @@ function shotPanel(s) {
     delete rest.video
     delete rest.image
     Object.assign(s, rest)
-    render(); renderStats()
-    S.sel.clear(); S.sel.add('shot:' + s.id)
-    refreshSel()
+    if (silent) return                  // 插入 token：只落盘
+    // 节点不重绘：卡片里嵌着 <video>，重建会把播放器一起换掉、画面闪一下
+    renderStats()
+    // 只有会改变面板结构的字段才重建面板
+    if (['video.mode', 'video.link'].includes(role)) {
+      S.sel.clear(); S.sel.add('shot:' + s.id)
+      refreshSel()
+    }
   })
 
   // 时长：按引擎给选项
@@ -2003,7 +2039,8 @@ function shotPanel(s) {
       const next = pos + tok.length + 1
       ta.selectionStart = ta.selectionEnd = next
       savedPos = next
-      if (ta.onchange) ta.onchange()
+      if (ta._save) ta._save(true)
+      else if (ta.onchange) ta.onchange()
     })
   })
 
@@ -2449,6 +2486,49 @@ function shotPanel(s) {
 
   // 出首帧：弹框里生成、预览、可换种子重来，满意再「用这张作为首帧」
   if ($('btnFrame')) $('btnFrame').onclick = () => openFrameGen(S.ep, s.id)
+
+  // 首帧出片尺寸：勾着 = 短边等比缩到 768（快一倍）
+  if ($('fl2vShort')) $('fl2vShort').onchange = async () => {
+    const on = $('fl2vShort').checked
+    const val = on ? 768 : 0
+    try {
+      await api(`/api/project/${S.ep}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fl2v_short: val }),
+      })
+      S.data.project = Object.assign(S.data.project || {}, { fl2v_short: val })
+      toast(on ? '首帧出片缩到 768 短边' : '首帧按原尺寸出片，会慢一倍左右')
+    } catch (e) {
+      toast('设置没存上：' + String(e.message).slice(0, 120), true)
+    }
+  }
+
+  // 上传首帧：拿外部做好的图直接当这一镜的首帧
+  if ($('btnKfUpload')) $('btnKfUpload').onclick = () => $('kfFile').click()
+  if ($('kfFile')) $('kfFile').onchange = async (ev) => {
+    const f = ev.target.files && ev.target.files[0]
+    if (!f) return
+    const fd = new FormData()
+    fd.append('f', f)
+    try {
+      setGenStatus('上传首帧…')
+      const r = await fetch(`/api/shot/${S.ep}/${s.id}/kf-upload`, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status))
+      s.state = Object.assign(s.state || {}, {
+        kf: j.path, confirmed_kf: true, kf_prompt: '', kf_refs: 0,
+        kf_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      })
+      refreshSel()
+      const box = $('kfPreviewBox')
+      if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' })
+      toast(`首帧已换成上传的图：${j.size[0]}×${j.size[1]}`)
+    } catch (err) {
+      toast('上传失败：' + String(err.message).slice(0, 160), true)
+    } finally {
+      ev.target.value = ''
+    }
+  }
 
   // 出图种子的「随机一次」：只填框，不提交，点出首帧才生效
   if ($('kfSeedRand')) $('kfSeedRand').onclick = () => {

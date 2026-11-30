@@ -113,6 +113,17 @@ def _fl2v_size(shot: dict, proj: dict) -> tuple[int, int]:
     if not (w and h):
         w = int(proj.get("width") or 1088)
         h = int(proj.get("height") or 1920)
+    # 等比缩到短边（只缩不放）：首帧原尺寸出片很贵，采样时间和像素数基本成正比。
+    # 项目级 fl2v_short 设 0 就按原尺寸出。
+    try:
+        short = int(proj.get("fl2v_short", 768) or 0)
+    except (TypeError, ValueError):
+        short = 768
+    if short > 0 and min(w, h) > short:
+        k = short / min(w, h)
+        nw, nh = int(round(w * k)), int(round(h * k))
+        print(f"  首帧 {w}x{h} → 短边缩到 {short}：{nw}x{nh}")
+        w, h = nw, nh
     ow, oh = _align16(w), _align16(h)
     mp = ow * oh / 1e6
     if mp > H3_FL2V_MAX_MP:
@@ -360,6 +371,19 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
         text, _hits = prompts.bind_names(text, _refs)
         if _hits:
             print(f"  已把角色名换成标签：{_hits}")
+        # 手写整段时，景别和运镜要单独补：手写框只写动作，构图机位模型读不到。
+        # 必须拼在翻译之后 —— 拼在翻译前会被整段重写掉。
+        _v2 = shot.get("video") or {}
+        if str(_v2.get("fl2v_text") or "").strip():
+            _framing, _cam = prompts.fl2v_anchor(shot)
+            _lines = []
+            if _framing:
+                _lines.append(f"[Shot 1] {_framing}.")
+            _lines.append(text.strip())
+            if _cam:
+                _lines.append(f"The camera {_cam}.")
+            text = "\n".join(x for x in _lines if x)
+            print(f"  构图锚点：{_framing or '（无）'}   运镜：{_cam or '（无）'}")
         # 服装/身体保持句：翻译完之后拼，且只翻这一小段，别动主提示词的结构
         if _wear or _body:
             _keep = "；".join(x for x in (_body, _wear) if x)
@@ -607,16 +631,6 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
 
     info = media.probe(path)
 
-    # 每镜再放一份 latest.mp4（同名覆盖）：不用记时间戳也能找到"这一镜最新的片"
-    try:
-        latest = os.path.join(os.path.dirname(path), "latest.mp4")
-        shutil.copy2(path, latest)
-        if raw_path != path:
-            shutil.copy2(raw_path, os.path.join(os.path.dirname(path), "latest_raw.mp4"))
-        path = latest
-    except Exception as exc:  # noqa: BLE001 - 复制失败不该毁掉记录
-        print(f"  ! latest 副本失败：{exc}")
-
     # 片子归画布：把最终片搬进 out\单片\<集>\，state 指向画布里的那份。
     # ComfyUI 那边只留它自己的时间戳原片（那是它的历史记录，不归画布管）。
     try:
@@ -631,6 +645,14 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
             shutil.move(raw_path, raw_dst)
             raw_path = raw_dst
         path = dst
+        # 再留一份 latest.mp4，方便找"这一镜最新的片"。
+        # 必须是搬完之后的复制：以前拿它当中转文件，move 走它之后记录里会留下不存在的路径。
+        try:
+            shutil.copy2(dst, os.path.join(dst_dir, "latest.mp4"))
+            if raw_path and raw_path != dst and os.path.isfile(raw_path):
+                shutil.copy2(raw_path, os.path.join(dst_dir, "latest_raw.mp4"))
+        except Exception as _exc:  # noqa: BLE001 - 副本失败不该毁掉已经搬好的片
+            print(f"  ! latest 副本失败：{_exc}")
         print(f"✓ 搬进画布 {dst}")
     except Exception as exc:  # noqa: BLE001 - 搬不动就留在原路径，别把片弄丢
         print(f"  ! 搬进画布失败，保留原路径：{exc}")

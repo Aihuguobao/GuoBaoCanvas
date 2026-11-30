@@ -319,9 +319,18 @@ def episodes():
 @app.get("/api/project/{ep}")
 def project(ep: str):
     proj = store.read(ep, "project")
+    shots = store.shots(ep)
+    # 成片记录指到盘上不存在的文件时，前端只会得到一块黑 video，这里先挡掉
+    for _s in shots:
+        _st = _s.get("state") or {}
+        _runs = [r for r in (_st.get("video_runs") or [])
+                 if isinstance(r, dict) and os.path.isfile(str(r.get("path") or ""))]
+        if len(_runs) != len(_st.get("video_runs") or []):
+            _st["video_runs"] = _runs
+            _s["state"] = _st
     return {
         "project": proj,
-        "shots": store.shots(ep),
+        "shots": shots,
         "characters": store.read(ep, "characters", {"characters": []})["characters"],
         "scenes": store.read(ep, "scenes", {"scenes": []})["scenes"],
         "props": store.read(ep, "props", {"props": []})["props"],
@@ -447,6 +456,17 @@ def preview_prompt(ep: str, sid: str, body: dict | None = None):
                             scene_refs=sum(1 for r in refs if r["kind"] == "scene"),
                             refs=[(r["label"], r["kind"]) for r in refs],
                             engine=engine, ref_full=refs)
+        # 手写整段时，出片那边会把景别和运镜补在正文前后；预览必须做同样的事
+        _v = shot.get("video") or {}
+        if str(_v.get("fl2v_text") or "").strip():
+            _framing, _cam = prompts.fl2v_anchor(shot)
+            _lines = []
+            if _framing:
+                _lines.append(f"[Shot 1] {_framing}.")
+            _lines.append(str(out.get("video") or "").strip())
+            if _cam:
+                _lines.append(f"The camera {_cam}.")
+            out["video"] = "\n".join(x for x in _lines if x)
     else:
         out["video"], _refs2 = prompts.video_text_for(ep, _raw, proj)
     out["mode"] = mode
@@ -738,6 +758,44 @@ def shot_frame(ep: str, sid: str, body: dict):
     return {"ok": True, "job": job_id}
 
 
+@app.post("/api/shot/{ep}/{sid}/kf-upload")
+async def upload_keyframe(ep: str, sid: str, f: UploadFile = File(...)):
+    """上传一张图直接当这一镜的首帧，不经过画布生成。"""
+    store.shot(ep, sid)
+    ext = os.path.splitext(f.filename or "")[1].lower() or ".png"
+    if ext == ".jpeg":
+        ext = ".jpg"
+    if ext not in (".png", ".jpg", ".webp"):
+        raise HTTPException(status_code=400, detail="只收 png / jpg / webp")
+    folder = os.path.join(AGENT, "projects", store.slug(ep), "assets", "uploads")
+    os.makedirs(folder, exist_ok=True)
+    dst = os.path.join(folder, f"kf_{sid}_{time.strftime('%Y%m%d_%H%M%S')}{ext}")
+    with open(dst, "wb") as out:
+        shutil.copyfileobj(f.file, out)
+    # 必须能读出来：后面出片要按它的像素算尺寸，读不了等于没首帧
+    try:
+        from PIL import Image
+        with Image.open(dst) as im:
+            w, h = im.size
+            im.verify()
+    except Exception:                        # noqa: BLE001
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise HTTPException(status_code=400, detail="这张图读不出来，换一张试试") from None
+    if w < 16 or h < 16:
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise HTTPException(status_code=400, detail=f"图太小：{w}×{h}")
+    store.set_state(ep, sid, kf=dst, kf_prompt="", kf_seed=0,
+                    kf_at=time.strftime("%Y-%m-%d %H:%M:%S"), kf_refs=0,
+                    confirmed_kf=True)
+    return {"ok": True, "path": dst, "size": [w, h], "confirmed_kf": True}
+
+
 def _ref_xy(path: str) -> tuple[int, int]:
     """参考图原始像素，给 Krea2 的 ImageScale 算尺寸；读不到就按 1024 方图。"""
     try:
@@ -765,6 +823,15 @@ def _run_frame(ep: str, sid: str, seed: int) -> dict:
     # 首帧按项目方向出。写死 832×1248 时横屏项目拿到一张竖图，喂进 1344×768 出片会被拉伸。
     _kw = int(proj.get("width") or 832)
     _kh = int(proj.get("height") or 1248)
+    # 生成端就先缩到 768 短边：出片那边反正要缩到这个尺寸，先生成 2 MP 再缩等于白算一倍。
+    try:
+        _short = int(proj.get("fl2v_short", 768) or 0)
+    except (TypeError, ValueError):
+        _short = 768
+    if _short > 0 and min(_kw, _kh) > _short:
+        _k = _short / min(_kw, _kh)
+        _kw, _kh = int(round(_kw * _k)), int(round(_kh * _k))
+    _kw, _kh = max(16, _kw // 16 * 16), max(16, _kh // 16 * 16)
     # 走 Krea2 + krea2_identity_edit_v2：锁人靠 identity LoRA，换场景/换姿势靠
     # ref_position=bag of features。旧链路是 Qwen-Image-Edit 2511 多角度设定图那套，
     # 它只会照着参考图摆桩、人物跟背景两张皮，出不了镜头。
