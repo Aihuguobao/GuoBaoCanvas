@@ -1562,6 +1562,19 @@ function shotPanel(s) {
     if (pr && pr.ref) refSlots.push({ i: refSlots.length + 1, name: pr.name || pr.id })
   })
 
+  // 首帧出图只吃「角色 + 场景」两张，编号固定：@1 角色、@2 场景
+  const kfSlots = []
+  ;(() => {
+    const wantChar = String((s.video || {}).kf_char || '')
+    const wantScene = String((s.video || {}).kf_scene || '')
+    const chars = S.data.characters || []
+    const scenes = S.data.scenes || []
+    const c = chars.find((x) => x.id === wantChar && x.ref) || chars.find((x) => x.ref)
+    const sc = scenes.find((x) => x.id === wantScene && x.ref) || scenes.find((x) => x.ref)
+    if (c) kfSlots.push({ i: 1, name: c.name || c.id })
+    if (sc) kfSlots.push({ i: kfSlots.length + 1, name: sc.name || sc.id })
+  })()
+
   // 只影响出片的三个设置（模型档位 / 调色 / 提速）。
   // 首帧页签里它们要塞进「② 用这张图出视频」绿框，Ref2VA 页签留在原位，所以抽出来复用。
   const _proj = S.data.project || {}
@@ -1651,6 +1664,9 @@ function shotPanel(s) {
     ${videoTab === 'fl2v' ? `<div style="border:1px solid var(--line);border-left:3px solid #4fa3ff;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
     <h3 style="margin:0 0 4px;font-size:12px">① 生成首帧图 · 点下面的「出首帧」</h3>
     <div class="meta" style="margin:0 0 8px">下面的参数只进<b>图片</b>提示词，决定这张图长什么样，不影响出片耗时。</div>
+    <label class="meta" style="display:flex;align-items:center;gap:5px;margin:0 0 8px;cursor:pointer">
+      <input type="checkbox" id="fl2vShort"${Number((S.data.project || {}).fl2v_short ?? 768) > 0 ? ' checked' : ''}>
+      等比缩到 768 短边生成（关掉按项目尺寸出，生图和出片都慢一倍）</label>
     ${styleField('画风', s.style, (S.data.project || {}).style)}
     <div class="row">${selectField('景别', 'size', img.size)}${selectField('机位角度', 'angle', img.angle)}</div>
     <div class="row">${selectField('焦距', 'lens', img.lens)}${selectField('景深', 'depth', img.depth)}</div>
@@ -1659,20 +1675,30 @@ function shotPanel(s) {
     <div class="row">${selectField('前景', 'foreground', img.foreground)}<div></div></div>
     <div class="meta" style="margin:-4px 0 8px">不选这三项，模型会给"居中 + 看镜头 + 背景糊"的保底构图，看着精致但假</div>
     <h3 style="margin:10px 0 4px;font-size:12px">画面内容 · 场景 / 人物 / 动作</h3>
-    ${sceneRefCount
-      ? '<div class="meta" style="margin-bottom:8px">场景：来自场景卡参考图，不用文字描述</div>'
-      : field('场景（文字）', img.scene, null, { role: 'image.scene' })}
-    ${charRefCount
-      ? '<div class="meta" style="margin-bottom:8px">人物：来自角色卡参考图，不用文字描述</div>'
-      : field('主体（文字）', img.subject, null, { role: 'image.subject' })}
+    ${(() => {
+      const withRef = (x) => x && x.ref
+      const chars = (S.data.characters || []).filter(withRef)
+      const scenes = (S.data.scenes || []).filter(withRef)
+      const opt = (list, cur, auto) => `<option value=""${!cur ? ' selected' : ''}>${esc(auto)}</option>`
+        + list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name || x.id)}</option>`).join('')
+      return `<div class="row" style="margin:0 0 6px">
+        <div class="field"><label>角色参考</label>
+          <select data-role="video.kf_char">${opt(chars, vid.kf_char, chars.length ? '自动（第一个角色卡）' : '没有可用的角色卡')}</select></div>
+        <div class="field"><label>场景参考</label>
+          <select data-role="video.kf_scene">${opt(scenes, vid.kf_scene, scenes.length ? '自动（第一个场景卡）' : '没有可用的场景卡')}</select></div>
+      </div>
+      <div class="meta" style="margin:-2px 0 8px">这两张决定首帧长什么样，和上方勾选的参考图无关。角色放到场景里，人物用 beside 位置、场景钉构图。</div>`
+    })()}
+    ${(S.data.scenes || []).some((x) => x && x.ref) ? '' : field('场景（文字）', img.scene, null, { role: 'image.scene' })}
+    ${(S.data.characters || []).some((x) => x && x.ref) ? '' : field('主体（文字）', img.subject, null, { role: 'image.subject' })}
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>动作（这一格在发生什么）</span>
       <button type="button" class="ghost" id="btnTrans" style="padding:1px 7px;font-size:11px">译成英文</button></div>
       <textarea data-role="image.action">${esc(img.action || '')}</textarea></div>
-    ${refSlots.length ? `<div class="chips" style="margin:-4px 0 8px">${
-      refSlots.map((r) => `<button class="chip ins" data-insert="@${r.i}" title="把这张图的指代插到动作里">@${r.i} ${esc(r.name)}</button>`).join('')
+    ${kfSlots.length ? `<div class="chips" style="margin:-4px 0 8px">${
+      kfSlots.map((r) => `<button class="chip ins" data-insert="@${r.i}" title="把这张图的指代插到动作里">@${r.i} ${esc(r.name)}</button>`).join('')
     }</div>
-    <div class="meta" style="margin:-4px 0 8px">槽位对应：${refSlots.map((r) => `Image ${r.i}=${esc(r.name)}`).join(' · ')}</div>` : ''}
+    <div class="meta" style="margin:-4px 0 8px">首帧只用这两张：@1=角色 @2=场景（写 @1 / @2，出图时会换成对应的指代）</div>` : ''}
     ${field('景别补充（手写，可空）', img.shot, null, { role: 'image.shot' })}
     ${field('光补充（手写，可空）', img.light, null, { role: 'image.light' })}
     <div class="field" style="margin-top:8px"><label>出图种子（留空 = 每次都不一样）</label>
@@ -1687,9 +1713,6 @@ function shotPanel(s) {
     <div style="border:1px solid var(--line);border-left:3px solid #3ecf8e;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
     <h3 style="margin:0 0 4px;font-size:12px">② 用这张图出视频 · 点下面的「出视频」</h3>
     <div class="meta" style="margin:0 0 8px">拿上面那张首帧往下演。这里写的是<b>画面怎么动</b>，不是给上图用的。</div>
-    <label class="meta" style="display:flex;align-items:center;gap:5px;margin:0 0 8px;cursor:pointer">
-      <input type="checkbox" id="fl2vShort"${Number((S.data.project || {}).fl2v_short ?? 768) > 0 ? ' checked' : ''}>
-      首帧等比缩到 768 短边出片（关掉按首帧原尺寸，耗时大约翻倍）</label>
     <div class="row" style="margin:0 0 8px;gap:6px;align-items:center">
       <button type="button" class="ghost" id="btnKfUpload" style="flex:none;white-space:nowrap"
               title="用外部做好的图当这一镜的首帧，不用画布生成">上传首帧</button>
@@ -1901,7 +1924,7 @@ function shotPanel(s) {
     // 节点不重绘：卡片里嵌着 <video>，重建会把播放器一起换掉、画面闪一下
     renderStats()
     // 只有会改变面板结构的字段才重建面板
-    if (['video.mode', 'video.link'].includes(role)) {
+    if (['video.mode', 'video.link', 'video.kf_char', 'video.kf_scene'].includes(role)) {
       S.sel.clear(); S.sel.add('shot:' + s.id)
       refreshSel()
     }

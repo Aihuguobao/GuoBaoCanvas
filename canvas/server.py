@@ -454,11 +454,14 @@ def preview_prompt(ep: str, sid: str, body: dict | None = None):
     if mode == "fl2v":
         # 首帧模式走的是 H3 的 I2VA 模板
         engine = "h3"
-        out = prompts.build(shot, style,
-                            char_refs=sum(1 for r in refs if r["kind"] == "char"),
-                            scene_refs=sum(1 for r in refs if r["kind"] == "scene"),
-                            refs=[(r["label"], r["kind"]) for r in refs],
-                            engine=engine, ref_full=refs)
+        _krefs = _kf_refs(ep, _raw)
+        _shot_kf = dict(_expanded(_raw, _krefs or refs))
+        _shot_kf["_retention"] = str(proj.get("retention") or "").strip()
+        out = prompts.build(_shot_kf, style,
+                            char_refs=sum(1 for r in _krefs if r["kind"] == "char"),
+                            scene_refs=sum(1 for r in _krefs if r["kind"] == "scene"),
+                            refs=[(r["label"], r["kind"]) for r in _krefs],
+                            engine=engine, ref_full=_krefs)
         # 手写整段时，出片那边会把景别和运镜补在正文前后；预览必须做同样的事
         _v = shot.get("video") or {}
         if str(_v.get("fl2v_text") or "").strip():
@@ -750,9 +753,10 @@ def shot_frame(ep: str, sid: str, body: dict):
     和出视频一样走后台任务：一张首帧 30–60 秒，同步等会把浏览器卡死。
     """
     shot = store.shot(ep, sid)
-    refs = _shot_refs(ep, shot)
-    if not refs:
-        raise HTTPException(status_code=400, detail="这个镜头挂的角色/场景都还没有参考图")
+    # 首帧用的是面板里选的「角色 + 场景」，这里也要按那个判，不能再看勾选
+    if not _kf_refs(ep, shot):
+        raise HTTPException(status_code=400,
+                            detail="角色卡和场景卡都还没有参考图：先去卡里设一张主参考")
     job_id = uuid.uuid4().hex[:8]
     JOBS[job_id] = {"id": job_id, "status": "queued", "ep": ep, "sid": sid,
                     "kind": "frame", "started": time.time()}
@@ -809,13 +813,44 @@ def _ref_xy(path: str) -> tuple[int, int]:
         return (1024, 1024)
 
 
+def _kf_refs(ep: str, shot: dict) -> list[dict]:
+    """首帧生成用的参考：角色一张 + 场景一张，顺序固定「角色在前、场景在后」。
+
+    优先取首帧面板里选的那两个下拉（video.kf_char / video.kf_scene）；
+    没选就退回到镜头勾选的第一个角色/场景（老镜头行为不变）。
+    """
+    v = shot.get("video") or {}
+    chars = (store.read(ep, "characters", {"characters": []}) or {}).get("characters") or []
+    scenes = (store.read(ep, "scenes", {"scenes": []}) or {}).get("scenes") or []
+
+    def pick(cards, want_id, bound_ids):
+        c = next((x for x in cards if want_id and x.get("id") == want_id and x.get("ref")), None)
+        if c is None:
+            c = next((x for x in cards if x.get("id") in (bound_ids or []) and x.get("ref")), None)
+        if c is None:
+            c = next((x for x in cards if x.get("ref")), None)
+        return c
+
+    out = []
+    c = pick(chars, str(v.get("kf_char") or "").strip(), shot.get("characters") or [])
+    if c:
+        out.append({"kind": "char", "id": c.get("id"), "label": c.get("label") or "",
+                    "name": c.get("name") or c.get("id"), "path": c["ref"]})
+    s = pick(scenes, str(v.get("kf_scene") or "").strip(), shot.get("scenes") or [])
+    if s:
+        out.append({"kind": "scene", "id": s.get("id"), "label": s.get("label") or "",
+                    "name": s.get("name") or s.get("id"), "path": s["ref"]})
+    return out
+
+
 def _run_frame(ep: str, sid: str, seed: int) -> dict:
     shot = store.shot(ep, sid)
     proj = store.read(ep, "project")
     style = shot.get("style") or proj.get("style") or "cgphoto"
-    refs = _shot_refs(ep, shot)
+    # 首帧只认面板里选的一个角色 + 一个场景，不再读上方勾选的那一堆
+    refs = _kf_refs(ep, shot)
     if not refs:
-        raise RuntimeError("这个镜头挂的角色/场景都还没有参考图")
+        raise RuntimeError("角色卡和场景卡都还没有参考图，先在卡里设一张主参考")
     built = prompts.build(_expanded(shot, refs), style,
                           char_refs=sum(1 for r in refs if r["kind"] == "char"),
                           scene_refs=sum(1 for r in refs if r["kind"] == "scene"),
