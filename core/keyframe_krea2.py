@@ -41,7 +41,7 @@ def build(char_file: str, scene_file: str, prompt: str, *, seed: int,
           width: int, height: int, prefix: str,
           char_size: tuple[int, int] = (1024, 1024),
           scene_size: tuple[int, int] = (1344, 768),
-          ref_position: str = "",
+          ref_position: str = "aligned (trained)",
           ref_position_a: str = "aligned (trained)",
           boost_scene: float = 2.0,
           boost_char: float = 1.0,
@@ -61,9 +61,6 @@ def build(char_file: str, scene_file: str, prompt: str, *, seed: int,
     （传错只是参考图缩放不准，不会崩）。scene_file 传空串则只用角色单参考。
     """
     two = bool(scene_file)
-    # 单参考时人物必须 aligned（沿用实测过的老行为）；双参考时人物改 beside
-    if not ref_position:
-        ref_position = "beside (right of target)" if two else "aligned (trained)"
     for name, val in (("ref_position", ref_position), ("ref_position_a", ref_position_a)):
         if val not in REF_POSITIONS:
             raise ValueError(f"{name} 只能是 {REF_POSITIONS}，收到 {val!r}")

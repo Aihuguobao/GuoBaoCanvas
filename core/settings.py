@@ -222,19 +222,14 @@ def _resolve_cfg_root(cfg: str) -> tuple[str, str]:
     return _ROOT_CACHE[cfg]
 
 
-def resolve_root(simulate_fresh: bool = False) -> tuple[str, str, str]:
+def resolve_root() -> tuple[str, str, str]:
     """返回 (路径, 来源, 说明)。来源：setting / env / auto / ""。
 
     为什么要暴露"来源"：自动探测在本机几乎永远成功，体检就永远全绿，
     路径配置那条链路等于被藏起来了。
     把来源摆出来，才能分清"我配的"和"它自己猜的"。
 
-    simulate_fresh=True 时**三者全忽略**（设置也不看），完全等价于一台全新机器：
-    全新机器上 settings.json 里根本没有 root，所以这里也必须忽略已存的值，
-    否则"模拟未配置"模拟不出未配置。
     """
-    if simulate_fresh:
-        return "", "", ""
     cfg = str((load().get("comfy") or {}).get("root") or "").strip().strip('"')
     if cfg:
         got, note = _resolve_cfg_root(cfg)

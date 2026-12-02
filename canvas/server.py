@@ -1488,15 +1488,12 @@ def install_sage():
 
 
 @app.get("/api/env/check")
-def env_check(fresh: bool = False):
+def env_check():
     """体检：ComfyUI 目录 / 服务在线 / 三个子目录 / 权重文件 / 必需节点。
 
     只读，不改任何东西。别人第一次配置就看这张清单。
-
-    `fresh=true` 会忽略设置、环境变量和自动探测，完全模拟"全新安装、什么都没配"——
-    自动探测在本机几乎总能成功，不关掉就永远看不出配置那条链路对不对。
     """
-    root, source, note = settings.resolve_root(simulate_fresh=fresh)
+    root, source, note = settings.resolve_root()
     cfg = settings.load().get("comfy") or {}
     url = settings.comfy_url()
 
@@ -1656,8 +1653,6 @@ def env_check(fresh: bool = False):
     if not root:
         if source == "setting":
             hint = f"你设的路径用不了：{note or '不认这个目录'}"
-        elif fresh:
-            hint = "模拟未配置：现在跟全新安装一样。点「浏览…」选 ComfyUI 文件夹，看纠正对不对"
         else:
             hint = "没找到 ComfyUI 目录，点「浏览…」选一下"
     elif not online:
@@ -1674,7 +1669,7 @@ def env_check(fresh: bool = False):
     return {
         "root": root, "root_set": str(cfg.get("root") or ""), "url": url,
         "root_source": source, "root_source_zh": SOURCE_ZH.get(source, source),
-        "root_note": note, "fresh": bool(fresh),
+        "root_note": note,
         "online": online, "device": device, "vram": vram, "ram": ram, "dirs": dirs, "build": build,
         "models": models, "models_missing": len(miss_models),
         "models_optional_missing": [m["key"] for m in miss_optional],

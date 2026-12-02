@@ -3730,11 +3730,10 @@ async function openSettings() {
   $('setRoot').placeholder = cf.root_effective ? `自动探测到 ${cf.root_effective}` : '留空 = 自动探测'
   $('setUrl').value = cf.url || ''
   $('envReport').innerHTML = ''
-  $('setSimFree').checked = false
   $('envStatus').textContent = cf.root_note
     ? ('注意：' + cf.root_note)
     : (cf.root_source === 'auto'
-      ? '当前路径是自动探测的；想验证「设置」这条链路，勾上「模拟未配置」再点体检'
+      ? '当前路径是自动探测的；想验证「设置」这条链路，点体检看缺什么'
       : '点一下「体检」看缺什么')
   $('setStatus').textContent = s.has_key ? '当前已有密钥' : '还没设密钥，翻译不能用'
   $('setModal').classList.remove('hidden')
@@ -3764,10 +3763,9 @@ $('setPick').onclick = async () => {
 }
 
 $('setCheck').onclick = async () => {
-  const sim = $('setSimFree').checked
-  $('envStatus').textContent = sim ? '正在查（已忽略自动探测）…' : '正在查…'
+  $('envStatus').textContent = '正在查…'
   try {
-    const r = await api('/api/env/check' + (sim ? '?fresh=true' : ''))
+    const r = await api('/api/env/check')
     renderEnvReport(r)
     $('envStatus').textContent = r.hint
   } catch (e) {
