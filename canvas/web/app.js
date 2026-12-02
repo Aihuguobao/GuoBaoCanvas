@@ -75,6 +75,28 @@ async function checkUpdate() {
       $('updBar').classList.add('hidden')
       localStorage.setItem(key, '1')
     }
+    const syncBtn = $('updSync')
+    if (syncBtn) syncBtn.onclick = async () => {
+      syncBtn.disabled = true
+      const old = syncBtn.textContent
+      syncBtn.textContent = '同步中…'
+      try {
+        const r2 = await api('/api/update', { method: 'POST' })
+        if (r2.ok) {
+          $('updText').textContent = `已同步到 ${r2.version}，重启画布后生效`
+          syncBtn.textContent = '已同步'
+          toast('代码已更新，点「重启画布.bat」生效')
+        } else {
+          $('updText').textContent = '同步失败：' + String(r2.log || '').slice(0, 160)
+          syncBtn.textContent = '重试'
+          syncBtn.disabled = false
+        }
+      } catch (e) {
+        $('updText').textContent = '同步失败：' + String(e.message).slice(0, 160)
+        syncBtn.textContent = old
+        syncBtn.disabled = false
+      }
+    }
   } catch (e) { /* 网络不通就不提示 */ }
 }
 checkUpdate()

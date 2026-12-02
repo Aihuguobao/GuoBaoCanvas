@@ -282,6 +282,20 @@ def _remote_state(local: str) -> tuple[str, bool]:
     return sha, ahead
 
 
+@app.post("/api/update")
+def app_update():
+    """拉取远端最新代码。只做 fast-forward：本地有改动或冲突就原样报错，不动文件。"""
+    import subprocess as _sp
+    try:
+        r = _sp.run(["git", "-C", AGENT, "pull", "--ff-only"],
+                    capture_output=True, text=True, timeout=180,
+                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0))
+        out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+        return {"ok": r.returncode == 0, "log": out[-1500:], "version": _app_version()}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "log": f"{type(exc).__name__}: {exc}", "version": _app_version()}
+
+
 @app.get("/api/version")
 def app_version():
     local = _app_version()
