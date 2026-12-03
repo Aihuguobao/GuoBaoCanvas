@@ -476,16 +476,14 @@ def preview_prompt(ep: str, sid: str, body: dict | None = None):
                             scene_refs=sum(1 for r in _krefs if r["kind"] == "scene"),
                             refs=[(r["label"], r["kind"]) for r in _krefs],
                             engine=engine, ref_full=_krefs)
-        # 手写整段时，出片那边会把景别和运镜补在正文前后；预览必须做同样的事
+        # 手写整段时，出片那边会把景别补在正文前面；预览必须做同样的事
         _v = shot.get("video") or {}
         if str(_v.get("fl2v_text") or "").strip():
-            _framing, _cam = prompts.fl2v_anchor(shot)
+            _framing = prompts.fl2v_framing(shot)
             _lines = []
             if _framing:
                 _lines.append(f"[Shot 1] {_framing}.")
             _lines.append(str(out.get("video") or "").strip())
-            if _cam:
-                _lines.append(f"The camera {_cam}.")
             out["video"] = "\n".join(x for x in _lines if x)
     else:
         out["video"], _refs2 = prompts.video_text_for(ep, _raw, proj)
@@ -1742,21 +1740,6 @@ def get_settings():
 def put_settings(body: dict):
     settings.save(body or {})
     return settings.public()
-
-
-@app.post("/api/translate")
-def do_translate(body: dict):
-    """把中文镜头描述翻成英文。用户自己填的密钥，本机发出请求。"""
-    text = str(body.get("text") or "")
-    if not text.strip():
-        raise HTTPException(status_code=400, detail="没有要翻译的内容")
-    cfg = settings.load()["llm"]
-    slots = body.get("slots") or []
-    try:
-        out = llm.translate(text, cfg, slots=slots)
-    except llm.LLMError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
-    return {"ok": True, "text": out, "model": cfg.get("model", "")}
 
 
 @app.post("/api/scene/{ep}/{sid}/plate")

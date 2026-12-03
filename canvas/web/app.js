@@ -1305,8 +1305,6 @@ const HELP = {
   'video.soundscape': '⑤ 环境声：只写同期能听到的——环境声 + 动作声 + 呼吸。\n台词不写在这里（台词在拍子里）。\n例：滴水声、雨点打在铁皮上、靴子踩过湿钢格栅、两人的呼吸',
   'video.raw': '整段覆盖：这里写的会原样发给模型（只把名字归一成 <Subject N>）。\n用途：试验不同写法，或完全手控。留空则用六段。',
   'video.music': '⑥ 配乐：只写配器、速度、力度变化，不写情绪词。没有就留空（输出 N/A）。\n例：低频电子脉冲，慢速，结尾骤然停',
-  'video.shot': '可选。这里写英文景别短语，覆盖上面下拉的结果。\n例：medium shot, waist up / wide establishing shot',
-  'video.staging': '站位 / 相对大小：谁在画面哪一侧、谁更高更矮、相隔多远、朝哪站。\n不写也会自动补一句「所有人同底同比例」，因为参考图各自取景松紧不同，模型会误当成真实体型差。\n例：角色1站在画面左侧，角色2站在右侧，两人身高接近，男略高半个头',
   'gen.note': '空镜的补充描述：写材质、布局、能看见的东西，越具体越像真照片。\n中文即可，生成前会自动翻成英文。\n例：磨花的深色木地板、玻璃上有手印和灰尘、窗外城市灯光有光晕、35mm 实拍、轻微噪点',
   'project.retention': '全剧保留项：写一次，所有镜头都会带上。\n只写"跨镜必须不变"的：服装、标志性配饰、道具。\n例：角色1永远穿深蓝油布外套；角色2永远戴白安全帽和橙色反光背心；扳手始终是银色那把',
   'project.sage': '提速开关：把画面计算的算法换成更快的那个，一般能快一半左右，画质看不出差别。\n\n· 自动 —— 一般用这个，按显卡自己挑\n· 极速 —— 50 系显卡专用，通常最快；出错就退回「自动」\n· 关 —— 排查问题时用',
@@ -1318,7 +1316,7 @@ const HELP = {
   'label': '可选。写进提示词时的英文短标签。留空更好——模型优先认编号指代。',
   'light': '光：光源 + 方向 + 软硬。\n例：头顶一盏红色工作灯，硬光从上方打下',
   'video.steps': '步数：走得越多画面越稳，但时间成倍涨。\n\n实测（同提示词、同种子、同 124 帧）：\n· 8 步：298 秒\n· 20 步：582 秒（快两倍的时间），画质和动作都没明显变好\n所以默认给你 8 步和 25 步两档，别的一概不收。',
-  'video.mode': '两个页签就是两种出片方式：\n· 用参考图出片：拿角色图 + 场景图 + 你写的文字生成，人物最像，但镜头基本不动\n· 用首帧出片：先出一张首帧图，再让它往下演，镜头真的会动，同样长度还快一倍\n\n选法：要追、要打、要运镜 → 用首帧出片；对话、静镜、锁脸 → 用参考图出片。',
+  'video.mode': '两个页签就是两种出片方式：\n· 用参考图出片：拿角色图 + 场景图 + 你写的文字生成，人物最像，但镜头基本不动\n· 用首帧出片：先出一张首帧图，再让它往下演，镜头真的会动，同样长度还快一倍\n\n选法：要追、要打、镜头要动 → 用首帧出片；对话、静镜、锁脸 → 用参考图出片。',
 }
 
 function helpIcon(key) {
@@ -1383,43 +1381,10 @@ function selectField(label, group, value) {
   const opts = (S.vocab && S.vocab[group]) || [['', '自动']]
   const cur = value || ''
   // 统一走 data-role：保存和收尾只有一处逻辑
-  const role = group === 'move' ? 'video.move'
-    : (group === 'light' ? 'image.light_key' : 'image.' + group)
+  const role = group === 'light' ? 'image.light_key' : 'image.' + group
   return `<div class="field"><label>${label}</label>
     <select data-role="${role}">${opts.map(([k, zh]) =>
       `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(zh)}</option>`).join('')}</select></div>`
-}
-
-// 镜头类型：写进提示词的景别短语，英文在前（模型读），中文标签给人看
-const SHOT_OPTIONS = [
-  ['', '自动（跟随画面景别）'],
-  ['extreme wide shot', '大远景'],
-  ['wide shot', '远景'],
-  ['establishing shot', '交代环境'],
-  ['full shot', '全景（全身）'],
-  ['medium wide shot', '中远景（膝上）'],
-  ['medium shot', '中景（腰上）'],
-  ['medium close-up', '中近景（胸口上）'],
-  ['close-up', '特写（脸）'],
-  ['extreme close-up', '大特写（眼睛/局部）'],
-  ['over-the-shoulder shot', '过肩镜头'],
-  ['two-shot', '双人同框'],
-  ['insert shot', '插入镜头（道具细节）'],
-  ['point of view shot', '主观镜头'],
-  ['low angle shot', '仰拍'],
-  ['high angle shot', '俯拍'],
-  ['dutch angle shot', '倾斜构图'],
-  ['silhouette shot', '剪影'],
-]
-
-function shotField(value) {
-  const cur = value || ''
-  const known = SHOT_OPTIONS.some(([k]) => k === cur)
-  // 手填过但不在列表里的，也保留成一个选项，别把它弄丢
-  const extra = cur && !known ? `<option value="${esc(cur)}" selected>${esc(cur)}（自定义）</option>` : ''
-  return `<div class="field"><label>镜头${helpIcon('video.shot')}</label>
-    <select data-role="video.shot">${SHOT_OPTIONS.map(([k, zh]) =>
-      `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(zh)}</option>`).join('')}${extra}</select></div>`
 }
 
 function styleField(label, value, fallback) {
@@ -1441,18 +1406,6 @@ function styleField(label, value, fallback) {
       <div class="meta">这句会原样拼到提示词最前面。</div>
     </div>
   </div>`
-}
-
-function moveField(engine, value) {
-  const opts = ((S.cameras || {})[engine]) || []
-  const cur = value || ''
-  const known = opts.some((o) => o.id === cur)
-  return `<div class="field"><label>运镜（H3 方括号指令）</label>
-    <select data-role="video.move">
-      <option value=""${cur ? '' : ' selected'}>自动</option>
-      ${opts.map((o) => `<option value="${o.id}"${o.id === cur ? ' selected' : ''}>${esc(o.zh)}</option>`).join('')}
-    </select>
-    ${cur && !known ? `<div class="meta" style="color:#e0a33a">当前运镜「${esc(cur)}」这个引擎不支持，会被忽略</div>` : ''}</div>`
 }
 
 function durationField(engine, value) {
@@ -1676,13 +1629,6 @@ function shotPanel(s) {
     ${_fl2vBlocked ? `<div class="meta" style="margin:-2px 0 8px;color:#e0a33a">显存 ${vramGb()} GB：这条链没有低显存档版本（只有 int8 主模型 19.53 GB），已禁用。要用的话请上 ${VRAM_FL2V_MIN} GB 以上的显卡。</div>` : ''}
     <div class="meta" style="margin:-2px 0 8px;color:#8fa3b8">画幅（横屏 / 竖屏）在右上角切，它同时管出片尺寸和空镜比例。</div>
     ${videoTab === 'fl2v' ? '' : videoOnlySettings}
-    ${videoTab === 'fl2v' ? '' : `<div class="row">${moveField(engineKey, vid.move)}${shotField(vid.shot)}</div>`}
-    ${videoTab === 'fl2v' ? '' : `<div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
-      <span>站位 / 相对大小（谁在哪、谁高谁矮）${helpIcon('video.staging')}</span>
-      <button type="button" class="ghost" data-trans="video.staging" style="padding:1px 7px;font-size:11px">译成英文</button></div>
-      <textarea data-role="video.staging">${esc(vid.staging || '')}</textarea>
-      <div class="meta">不写也会自动补一句「所有人同底同比例」——防止参考图取景松紧被模型当成真实体型差</div>
-      <div class="meta" style="color:#8fa3b8">例：角色1站在画面左侧，角色2站在右侧，两人身高接近，男略高半个头</div></div>`}
     ${videoTab === 'fl2v' ? `<div style="border:1px solid var(--line);border-left:3px solid #4fa3ff;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
     <h3 style="margin:0 0 4px;font-size:12px">① 生成首帧图 · 点下面的「出首帧」</h3>
     <div class="meta" style="margin:0 0 8px">下面的参数只进<b>图片</b>提示词，决定这张图长什么样，不影响出片耗时。</div>
@@ -1715,7 +1661,7 @@ function shotPanel(s) {
     ${(S.data.characters || []).some((x) => x && x.ref) ? '' : field('主体（文字）', img.subject, null, { role: 'image.subject' })}
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>动作（这一格在发生什么）</span>
-      <button type="button" class="ghost" id="btnTrans" style="padding:1px 7px;font-size:11px">译成英文</button></div>
+      </div>
       <textarea data-role="image.action">${esc(img.action || '')}</textarea></div>
     ${kfSlots.length ? `<div class="chips" style="margin:-4px 0 8px">${
       kfSlots.map((r) => `<button class="chip ins" data-insert="@${r.i}" title="把这张图的指代插到动作里">@${r.i} ${esc(r.name)}</button>`).join('')
@@ -1760,11 +1706,10 @@ function shotPanel(s) {
       <textarea data-role="project.retention" style="min-height:52px">${esc((S.data.project || {}).retention || '')}</textarea>
       <div class="meta">写一次，所有镜头都带上；填了会接在上面的提示词末尾。</div>
       <div class="meta" style="color:#8fa3b8">例：她那双球鞋全剧都是黑色；眼镜不能摘</div></div>
-    <div class="row">${moveField(engineKey, vid.move)}${shotField(vid.shot)}</div>
     <div class="meta" style="margin:10px 0 6px;color:#8fa3b8;text-align:center">—— 下面这些只管出片，不影响上面那张图 ——</div>
     ${videoOnlySettings}
     ${videoTailHtml}
-    </div>` : `<details id="rawBox" ${S.rawOpen ? 'open' : ''} style="margin:0 0 12px;border:1px solid #4a4433;border-left:4px solid #e8b84b;border-radius:6px;padding:10px 12px;background:#221f18">
+    </div>` : `<details id="rawBox" ${S.rawOpen === false ? '' : 'open'} style="margin:0 0 12px;border:1px solid #4a4433;border-left:4px solid #e8b84b;border-radius:6px;padding:10px 12px;background:#221f18">
       <summary style="cursor:pointer;color:#e8b84b;font-size:13px;font-weight:600;line-height:1.5">整段写 —— 直接写一整套提示词</summary>
       <div class="meta" style="margin:6px 0 0;color:#c9b98a">填在这里，下面①②③④⑤⑥就全部作废，一个字都不用管。</div>
       <div class="field" style="margin-top:8px"><label>整段提示词（原样发给模型）</label>
@@ -1772,7 +1717,7 @@ function shotPanel(s) {
         ${tokChips('video.raw_prompt')}
         <div class="meta">写法见 <a href="/doc/help#2-2-多参考图-ref2va-六段式" target="_blank" style="color:var(--accent)">帮助文档 · 2.2 多参考图</a>（六项怎么写、整段怎么用）</div></div>
     </details>
-    <details id="segBox" ${S.segOpen === false ? '' : 'open'} style="margin:0 0 12px;border:1px solid var(--line);border-left:4px solid #4a6d8c;border-radius:6px;padding:10px 12px;background:var(--panel2)">
+    <details id="segBox" ${S.segOpen ? 'open' : ''} style="margin:0 0 12px;border:1px solid var(--line);border-left:4px solid #4a6d8c;border-radius:6px;padding:10px 12px;background:var(--panel2)">
       <summary style="cursor:pointer;color:#9fc4e0;font-size:13px;font-weight:600;line-height:1.5">分段写 —— 一项一项填，下面六项</summary>
       <div class="meta" style="margin:6px 0 0;color:#8fa3b8">这个框填了就用它；上面「整段写」也填了的话，整段优先。</div>
       ${tokChips('')}
@@ -1783,25 +1728,25 @@ function shotPanel(s) {
         <a href="/doc/help#2-2-1-细化主体定义" target="_blank" style="color:var(--accent)">帮助文档 · 2.2.1 细化主体定义</a></div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>② 这一段发生什么${helpIcon('video.summary')}</span>
-      <button type="button" class="ghost" data-trans="video.summary" style="padding:1px 7px;font-size:11px">译成英文</button></div>
+      </div>
       <textarea data-role="video.summary">${esc(vid.summary || vid.action || '')}</textarea>
       <div class="meta">写因果：谁先动手、接触点在哪、东西最后落在哪</div>
       <div class="meta" style="color:#8fa3b8">例：角色1把扳手搁在管子上走向角色2，角色2把检查板递过去，两人低头一起看</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>③ 哪些东西不能变（可空）${helpIcon('video.retention')}</span>
-      <button type="button" class="ghost" data-trans="video.retention" style="padding:1px 7px;font-size:11px">译成英文</button></div>
+      </div>
       <textarea data-role="video.retention">${esc(vid.retention || '')}</textarea>
       <div class="meta">每张参考图一行已由后端自动生成（与参考图一致），这里只补额外的</div>
       <div class="meta" style="color:#8fa3b8">例：扳手必须一直是银色那把；角色2的安全帽不能摘</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>④ 一个动作一行${helpIcon('beats')}</span>
-      <button type="button" class="ghost" data-trans="beats" style="padding:1px 7px;font-size:11px">逐行译成英文</button></div>
+      </div>
       <textarea data-role="beats">${esc((s.beats || []).join('\n'))}</textarea>
       <div class="meta">这些行会按顺序拼进视频提示词</div>
       <div class="meta" style="color:#8fa3b8">例（一行一拍，带先后词）：<br>角色1把扳手搁在铁管上，松了手<br>角色1往前迈两步，走近角色2<br>角色2递过检查板，两人一起低头看</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>⑤ 环境音（脚步声、球声）${helpIcon('video.soundscape')}</span>
-      <button type="button" class="ghost" data-trans="video.soundscape" style="padding:1px 7px;font-size:11px">译成英文</button></div>
+      </div>
       <textarea data-role="video.soundscape">${esc(vid.soundscape || vid.audio || '')}</textarea>
       <div class="meta" style="color:#8fa3b8">例：滴水声、雨点打在铁皮上、靴子踩过湿钢格栅、两人的呼吸</div></div>
     <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">
@@ -1810,7 +1755,6 @@ function shotPanel(s) {
     <div class="meta" style="margin-top:-4px;color:#8fa3b8">例：低频电子脉冲，慢速，结尾骤然停（留空输出 N/A）</div>
     </details>`}
     ${videoTab === 'fl2v' ? '' : `<button type="button" class="ghost" id="btnAutoSix" style="width:100%;margin:4px 0 8px">自动填好上面六项（再手动改）</button>
-    <button type="button" class="primary" id="btnTransAll" style="width:100%;margin:2px 0 6px">全部译成英文（六段一起翻）</button>
     ${videoTailHtml}`}
     <div class="note">「用参考图出片」：直接拿角色图 + 场景图 + 你写的文字去生成，不需要首帧。<br>
       「用首帧出片」：先在上面出好一张首帧图，再让它往下演——镜头会真的动起来。</div>`
@@ -1967,9 +1911,6 @@ function shotPanel(s) {
       panel.seconds = near
       note = `；时长从 ${cur}s 调到 ${near}s（新引擎只支持 ${opts.join('/')}）`
     }
-    const curMove = (s.video || {}).move || ''
-    const okList = ((S.cameras || {})[key] || []).map((o) => o.id)
-    const badMove = curMove && !okList.includes(curMove)
     await api(`/api/shot/${S.ep}/${s.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(panel),
@@ -1977,9 +1918,7 @@ function shotPanel(s) {
     s.engine = val || null
     if (panel.seconds) s.seconds = panel.seconds
     S.sel.clear(); S.sel.add('shot:' + s.id); renderInspector()
-    setGenStatus((badMove
-      ? `已切引擎；原运镜「${curMove}」在新引擎里没有，请重选`
-      : `本镜引擎：${val ? engSel.options[engSel.selectedIndex].text : '跟随项目'}`) + note)
+    setGenStatus(`本镜引擎：${val ? engSel.options[engSel.selectedIndex].text : '跟随项目'}` + note)
   }
 
   // 单镜画风：选预设就存 id；选「自定义」则展开输入框，输入的内容原样存进 style
@@ -2271,123 +2210,6 @@ function shotPanel(s) {
     } finally {
       autoSix.disabled = false
       autoSix.textContent = old
-    }
-  }
-
-  // 一键把视频段整段译成英文（H3 / Ref2VA 的正文最好是英文）
-  const transAll = $('btnTransAll')
-  if (transAll) transAll.onclick = async () => {
-    const roles = ['video.subject_definitions', 'video.summary', 'video.retention',
-      'video.soundscape']
-    const old = transAll.textContent
-    transAll.disabled = true
-    let done = 0
-    try {
-      for (const role of roles) {
-        const el = insp.querySelector(`[data-role="${role}"]`)
-        if (!el) continue
-        const raw = String(el.value || '').trim()
-        if (!raw) continue
-        transAll.textContent = `翻译中… ${role.replace('video.', '')}`
-        const r = await api('/api/translate', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: raw, slots: refSlots }),
-        })
-        el.value = r.text
-        if (el.onchange) el.onchange()
-        done += 1
-      }
-      const ta = insp.querySelector('[data-role="beats"]')
-      if (ta && String(ta.value || '').trim()) {
-        transAll.textContent = '翻译中… 拍子'
-        const out = []
-        for (const line of String(ta.value).split('\n').map((x) => x.trim()).filter(Boolean)) {
-          const r = await api('/api/translate', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: line, slots: refSlots }),
-          })
-          out.push(r.text)
-        }
-        ta.value = out.join('\n')
-        if (ta.onchange) ta.onchange()
-        done += 1
-      }
-      setGenStatus(done ? `已译 ${done} 段为英文` : '没有需要翻译的内容')
-    } catch (e) {
-      showModal('翻译失败', String(e.message).slice(0, 400) + '\n\n点右上角「设置」填接口地址和 API Key。')
-    } finally {
-      transAll.disabled = false
-      transAll.textContent = old
-    }
-  }
-
-  // 译成英文：任何带 data-trans 的按钮都能用（画面动作 / 视频动作 / 拍子）
-  insp.querySelectorAll('button[data-trans]').forEach((btn) => {
-    btn.onclick = async () => {
-      const role = btn.dataset.trans
-      const ta = insp.querySelector(`[data-role="${role}"]`)
-      if (!ta) return
-      const raw = String(ta.value || '').trim()
-      if (!raw) { showModal('翻译', '这一栏是空的'); return }
-      const old = btn.textContent
-      btn.disabled = true
-      btn.textContent = '翻译中…'
-      try {
-        if (role === 'beats') {
-          // 拍子是每段一句，逐行翻，别让模型合并
-          const lines = raw.split('\n').map((x) => x.trim()).filter(Boolean)
-          const out = []
-          for (const line of lines) {
-            const r = await api('/api/translate', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ text: line, slots: refSlots }),
-            })
-            out.push(r.text)
-          }
-          ta.value = out.join('\n')
-        } else {
-          const r = await api('/api/translate', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: raw, slots: refSlots }),
-          })
-          ta.value = r.text
-        }
-        if (ta.onchange) ta.onchange()
-        setGenStatus(`译成英文完成（角色引用已转成 @N 槽位）`)
-      } catch (e) {
-        showModal('翻译失败', String(e.message).slice(0, 400) + '\n\n点右上角「设置」填接口地址和 API Key。')
-      } finally {
-        btn.disabled = false
-        btn.textContent = old
-      }
-    }
-  })
-
-  // 译成英文：走用户在「设置」里填的接口
-  const transBtn = $('btnTrans')
-  if (transBtn) transBtn.onclick = async () => {
-    const ta = insp.querySelector('textarea[data-role="image.action"]')
-    const text = (ta.value || '').trim()
-    if (!text) { showModal('翻译', '动作框是空的'); return }
-    transBtn.disabled = true
-    const old = transBtn.textContent
-    transBtn.textContent = '翻译中…'
-    try {
-      const r = await api('/api/translate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, slots: refSlots }),
-      })
-      ta.value = r.text
-      if (ta.onchange) ta.onchange()
-      const disobeyed = /(character|person)\s*\d/i.test(r.text)
-      setGenStatus(disobeyed
-        ? `已译成英文（${r.model}）；但返回里还有 Character N，出图时会自动归一化`
-        : `已用 ${r.model} 译成英文，角色引用是 @N 槽位`)
-    } catch (e) {
-      showModal('翻译失败', String(e.message).slice(0, 400) + '\n\n点右上角「设置」填接口地址和 API Key。')
-    } finally {
-      transBtn.disabled = false
-      transBtn.textContent = old
     }
   }
 

@@ -371,19 +371,17 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
         text, _hits = prompts.bind_names(text, _refs)
         if _hits:
             print(f"  已把角色名换成标签：{_hits}")
-        # 手写整段时，景别和运镜要单独补：手写框只写动作，构图机位模型读不到。
+        # 手写整段时，景别要单独补：手写框只写动作，构图机位模型读不到。
         # 必须拼在翻译之后 —— 拼在翻译前会被整段重写掉。
         _v2 = shot.get("video") or {}
         if str(_v2.get("fl2v_text") or "").strip():
-            _framing, _cam = prompts.fl2v_anchor(shot)
+            _framing = prompts.fl2v_framing(shot)
             _lines = []
             if _framing:
                 _lines.append(f"[Shot 1] {_framing}.")
             _lines.append(text.strip())
-            if _cam:
-                _lines.append(f"The camera {_cam}.")
             text = "\n".join(x for x in _lines if x)
-            print(f"  构图锚点：{_framing or '（无）'}   运镜：{_cam or '（无）'}")
+            print(f"  构图锚点：{_framing or '（无）'}")
         # 服装/身体保持句：翻译完之后拼，且只翻这一小段，别动主提示词的结构
         if _wear or _body:
             _keep = "；".join(x for x in (_body, _wear) if x)

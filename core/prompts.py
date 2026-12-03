@@ -264,32 +264,27 @@ def video_prompt(shot: dict, style: str, engine: str = "h3ref") -> str:
     输入统一是"六段"（见 _sections），输出按引擎变：
       H3 / Ref2VA → **官方三字段格式**（见 reference/h3_official_prompt_guide.md）
     """
-    v = shot.get("video") or {}
-    move = v.get("move") or ""
-    return _h3_official(shot, style, move)
+    return _h3_official(shot, style)
 
 
-def fl2v_anchor(shot: dict) -> tuple[str, str]:
-    """首帧模式手写整段时，景别和运镜要单独给。
+def fl2v_framing(shot: dict) -> str:
+    """首帧模式手写整段时，景别要单独给。
 
     手写框里写的是"这一帧之后怎么演"，构图和机位模型读不到；
-    不补的话选了「全景」「晃动」也白选。返回值都是英文短语，可能为空。
+    不补的话选了「全景」也白选。景别只认「画面景别」下拉（image.size）。
     """
-    from . import engines as _engines, vocab as _vocab
+    from . import vocab as _vocab
 
-    v = shot.get("video") or {}
     img = shot.get("image") or {}
-    framing = str(v.get("shot") or "").strip() or _vocab.english("size", img.get("size") or "")
-    cam = _engines.h3_move(str(v.get("move") or ""))
-    return framing, cam
+    return _vocab.english("size", img.get("size") or "")
 
 
-def _h3_official(shot: dict, style: str, move: str) -> str:
+def _h3_official(shot: dict, style: str) -> str:
     """H3 官方格式：指令行 + 三个核心字段。
 
     依据 `_agent/reference/h3_official_prompt_guide.md`：
       1. 第一行是对齐指令（I2VA / FL2VA），后跟一个空行
-      2. integrated_multimodal_description：先立风格/景别/主体锚点，再写动作链和运镜
+      2. integrated_multimodal_description：先立风格/景别/主体锚点，再写动作链
       3. overall_soundscape：环境声 + 动作声 + 非语言人声
       4. non_diegetic_music：只写配器/速度/力度，没有写 N/A
     """
@@ -323,11 +318,9 @@ def _h3_official(shot: dict, style: str, move: str) -> str:
         instr = ("For the target video, at 0.00 seconds into the target video, "
                  "<Picture 1> (from [Shot 1]) is fully referenced.")
 
-    # ---- 2. 多模态描述：风格 → 景别 → 主体锚点 → 动作链 → 运镜
+    # ---- 2. 多模态描述：风格 → 景别 → 主体锚点 → 动作链
     parts = []
-    framing = (str(v.get("shot") or "").strip()
-               or vocab.english("size", img.get("size", ""))
-               or "medium shot")
+    framing = vocab.english("size", img.get("size") or "") or "medium shot"
     parts.append(f"[Shot 1] {framing}.")
     parts.append("The subjects shown in <Picture 1> keep their appearance, clothing and the "
                  "layout of the scene unchanged.")
@@ -336,9 +329,6 @@ def _h3_official(shot: dict, style: str, move: str) -> str:
     beats = s6.get("_beats") or []
     if len(beats) > 1:
         parts.append("In order: " + "; ".join(b.rstrip("。.") for b in beats) + ".")
-    cam = engines.h3_move(move)
-    if cam:
-        parts.append(f"The camera {cam}.")
 
     music = (v.get("music") or "").strip()
     if not music or music.lower() in ("none", "no music", "无"):
@@ -368,7 +358,6 @@ def _sections(shot: dict, style: str, framing: bool = True) -> dict[str, str]:
     v = shot.get("video") or {}
     img = shot.get("image") or {}
     beats = [str(b).strip() for b in (shot.get("beats") or []) if str(b).strip()]
-    move = v.get("move") or ""
 
     subject = str(v.get("subject_definitions") or "").strip()
     if not subject:
@@ -394,8 +383,6 @@ def _sections(shot: dict, style: str, framing: bool = True) -> dict[str, str]:
         keep += f"; {extra_keep}"
 
     detail = "; ".join(beats) if beats else summary
-    if framing and v.get("shot"):
-        detail = f"framing {v['shot']}; {detail}"
     extra_detail = str(v.get("description") or "").strip()
     if extra_detail:
         detail += f"; {extra_detail}"
@@ -474,7 +461,7 @@ def _speech_breaks(text: str) -> str:
     return "".join(out)
 
 
-def h3_ref_prompt(shot: dict, style: str, move: str, refs: list[dict]) -> str:
+def h3_ref_prompt(shot: dict, style: str, refs: list[dict]) -> str:
     """Ref2VA 六段式（官方全参考模式）。
 
     来源：`_agent/reference/h3_ref2va_official.md`（MiniMax VIDEO_PROMPT_WRITING_GUIDE_ref_en）。
@@ -574,8 +561,7 @@ def h3_ref_prompt(shot: dict, style: str, move: str, refs: list[dict]) -> str:
                               f"identity, clothing and props as defined above are retained.")
 
     # ---- detailed_description：景别 → 主体锚点 → 动作链
-    framing = (str(v.get("shot") or "").strip()
-               or vocab.english("size", img.get("size", "")) or "medium shot")
+    framing = vocab.english("size", img.get("size") or "") or "medium shot"
     # 这一镜里有没有"人"：只有场景参考时，整段必须走纯环境文案（见下方注释）
     # 道具卡不算"人"——否则只有场景+道具的空镜会被写成人镜
     has_char = any(str(r.get("kind") or "") == "char" for r in refs)
@@ -591,10 +577,6 @@ def h3_ref_prompt(shot: dict, style: str, move: str, refs: list[dict]) -> str:
         shot_bits = [f"[Shot 1] The location shown in <Picture {scene_first}>, seen from a new angle."]
     for lbl in narr:
         shot_bits.append(f"{lbl} keeps the appearance defined above.")
-    # 站位/相对大小：参考图各自取景松紧不同，模型会把这当成"人真的更大"
-    staging = str(v.get("staging") or "").strip()
-    if staging:
-        shot_bits.append(bind_names(staging, refs)[0].rstrip("。.") + ".")
     if has_char:
         # 单人镜头不能写 "All subjects… they…"：复数人称会暗示画面里还有别人，
         # 实测背景里多出一个疑似人影。单人就全用单数。
@@ -660,9 +642,6 @@ def h3_ref_prompt(shot: dict, style: str, move: str, refs: list[dict]) -> str:
                            "from the scene and match the reference's exposure exactly; keep the mood, "
                            "the palette and the depth of the place.")
         shot_bits.append(light_line)
-    cam = engines.h3_move(move)
-    if cam:
-        shot_bits.append(f"The camera {cam}.")
     # 与上一镜的衔接（B 钉末帧 / C 参考视频）：文案必须和实际接线一致
     link = str(v.get("link") or "none").lower()
     if link in ("frame", "both", "latent"):
@@ -809,8 +788,7 @@ def video_text_for(ep: str, shot: dict, proj: dict) -> tuple[str, list[dict]]:
             _s = dict(s)
             _s["_retention"] = str(proj.get("retention") or "").strip()
             _style = shot.get("style") or proj.get("style") or "cgphoto"
-            _move = (shot.get("video") or {}).get("move") or ""
-            _full = h3_ref_prompt(_s, _style, _move, ref_list)
+            _full = h3_ref_prompt(_s, _style, ref_list)
             _hit = re.search(r"subject_definitions:\n(.*?)\n\n", _full, re.S)
             if _hit:
                 _lines = []
@@ -826,8 +804,7 @@ def video_text_for(ep: str, shot: dict, proj: dict) -> tuple[str, list[dict]]:
         return text, ref_list
     s["_retention"] = str(proj.get("retention") or "").strip()
     style = shot.get("style") or proj.get("style") or "cgphoto"
-    move = (shot.get("video") or {}).get("move") or ""
-    text = h3_ref_prompt(s, style, move, ref_list)
+    text = h3_ref_prompt(s, style, ref_list)
     text, _ = bind_names(text, ref_list)
     return text, ref_list
 
@@ -847,8 +824,7 @@ def build(shot: dict, style: str, char_refs: int = 0, scene_refs: int = 0,
                                   scene_refs=scene_refs) if total else "")
     img = image_ref or image_text
     if engine == "h3ref":
-        vid = h3_ref_prompt(shot, style, (shot.get("video") or {}).get("move") or "",
-                            ref_full or [])
+        vid = h3_ref_prompt(shot, style, ref_full or [])
     else:
         vid = video_prompt(shot, style, engine)
     # 预览和出片走同一个归一：名字 / @N / Image N → <Subject N>
