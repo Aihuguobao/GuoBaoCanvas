@@ -135,6 +135,22 @@ main { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .node .body { padding: 8px 9px; }
 .node .title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
 .node .meta { color: var(--dim); font-size: 11px; }
+.playbtn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #dce9f6;
+  background: #0b131bcc;
+  border: 1px solid #2f4a63;
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(2px);
+}
+.playbtn:hover { background: #16354bdd; border-color: var(--accent); color: #fff; }
+
 .node img.thumb, .node video.thumb {
   width: 100%;
   display: block;

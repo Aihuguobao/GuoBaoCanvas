@@ -9,7 +9,7 @@ const S = {
   layout: {},          // key -> {x,y}  默认布局
   size: {},
   els: new Map(),      // key -> element
-  pad: true,           // 多角度输出是否统一排版成竖版（D 方案）
+  pad: true,           // 多角度输出是否统一排版成竖版 · D 方案
   genStatus: '',
   dirty: false,
 }
@@ -28,6 +28,27 @@ const SIZES = {
 const PER_COL = 5
 const VID_DX = 330
 const COL_W = VID_DX + 220 + 50
+
+// 卡片高度跟着项目朝向走：竖屏 9:16 的片子放进 300 宽的卡片，缩略图接近 500 高。
+// 以前排格子按固定高度算，竖屏卡片比格子高一截，下面那张就压到上面来了。
+const SHOT_THUMB_W = SIZES.shot.w - 20      // 300 减去左右内边距和边框
+const SHOT_CHROME_H = 107                   // 标题 + 徽标 + 内边距，实测值
+const VID_THUMB_W = SIZES.vid.w - 18
+const VID_CHROME_H = 40
+function projPortrait() {
+  const o = (S.data && S.data.project && S.data.project.orientation) || 'portrait'
+  return o !== 'landscape'
+}
+function shotThumbH() {
+  const full = Math.round(SHOT_THUMB_W * (projPortrait() ? 16 / 9 : 9 / 16))
+  return Math.min(full, 380)
+}
+function shotCardH() { return SHOT_CHROME_H + shotThumbH() }
+function vidThumbH() {
+  const full = Math.round(VID_THUMB_W * (projPortrait() ? 16 / 9 : 9 / 16))
+  return Math.min(full, 300)
+}
+function vidCardH() { return VID_CHROME_H + vidThumbH() }
 
 const $ = (id) => document.getElementById(id)
 
@@ -143,7 +164,7 @@ async function preflightEnv() {
   // 失败时 root 一定是空的，所以只判 root 本身。
   const blocking = !r.root || (r.models_missing || 0) > 0 || missReq.length > 0
   if (!blocking) {
-    if (!r.online) toast('ComfyUI 没启动（8188 连不上），出片前先开它', true)
+    if (!r.online) toast('ComfyUI 没启动 · 8188 连不上，出片前先开它', true)
     return
   }
   await openSettings()
@@ -190,7 +211,7 @@ async function autoTierIfLowVram() {
     })
     proj.model_tier = 'w4a8'
     S.data.project = proj
-    toast(`显存 ${v} GB：这一集的出片档位已自动切到低显存档（W4A8）`)
+    toast(`显存 ${v} GB：这一集的出片档位已自动切到低显存档 · W4A8`)
   } catch (e) {
     /* 切不动不改状态，也不弹错 */
   }
@@ -200,13 +221,13 @@ function genErrText(e, fallback) {
   const st = Number(e && e.status) || 0
   const raw = String((e && e.message) || '').trim()
   if (st === 409 || /正在跑别的任务|ComfyUI 正在跑/.test(raw)) {
-    return 'ComfyUI 正忙（端口 8188 上还有别的任务在跑），这次没提交。等它跑完再点，或去 ComfyUI 点中断。'
+    return 'ComfyUI 正忙 · 端口 8188 上还有别的任务在跑，这次没提交。等它跑完再点，或去 ComfyUI 点中断。'
   }
   if (st === 405 || st === 404 || /Method Not Allowed|Not Found/i.test(raw)) {
-    return '画布服务版本对不上（这个接口还不存在）。重启一下画布就好；现在这次没提交。'
+    return '画布服务版本对不上 · 这个接口还不存在。重启一下画布就好；现在这次没提交。'
   }
   if (st === 0 || /Failed to fetch|NetworkError|ECONNREFUSED/i.test(raw)) {
-    return '连不上画布服务（8765 端口没响应）。看画布是不是已经关掉了。'
+    return '连不上画布服务 · 8765 端口没响应。看画布是不是已经关掉了。'
   }
   return raw ? raw.slice(0, 240) : (fallback || '生成失败')
 }
@@ -256,7 +277,7 @@ function renderProgress(p) {
     wrap.classList.remove('hidden')
     wrap.classList.add('stalled')
     bar.style.width = Math.max(2, pct) + '%'
-    txt.textContent = '等待中 · 已 ' + secs + 's（长步之间没进度是正常的）'
+    txt.textContent = '等待中 · 已 ' + secs + 's · 长步之间没进度是正常的'
     return
   }
   // 刚结束：先停在 100% 一会儿，再收起来（不然一闪就没了，用户以为没跑）
@@ -386,11 +407,11 @@ async function boot() {
 $('newEpBtn').onclick = async () => {
   // 后端 slug() 的规则：以 ep 开头就转大写，没有前缀就补 EP。所以 "ep03" 和 "03" 都得到 EP03，
   // 前端这里再 toUpperCase() 兜一层。提示语要说清这件事，别写「小写字母/数字」却举个 EP03。
-  const id = (prompt('新集编号，例如 EP03 或 03（字母会自动转成大写）') || '').trim().toUpperCase()
+  const id = (prompt('新集编号，例如 EP03 或 03 · 字母会自动转成大写') || '').trim().toUpperCase()
   if (!id) return
-  const title = (prompt('这集的标题（可空）') || '').trim() || id
+  const title = (prompt('这集的标题 · 可空') || '').trim() || id
   const fps = confirm('这一集的出片帧率：\n\n'
-    + '【确定】48fps —— 每镜出片后自动补帧（纯 CPU，5 秒片约 35 秒）\n'
+    + '【确定】48fps —— 每镜出片后自动补帧 · 纯 CPU，5 秒片约 35 秒\n'
     + '【取消】24fps —— 原速，不补帧\n\n'
     + '建完就定死，这一集里所有镜头都按这个帧率。')
     ? 48 : 24
@@ -414,7 +435,7 @@ $('newShotBtn').onclick = async () => {
     })
     // 新镜头接在最后一列后面：一列满 5 个就往右开新列（2026-11-05 用户要求）
     const key = 'shot:' + r.shot.id
-    const shotH = (SIZES.shot && SIZES.shot.h) || 206
+    const shotH = shotCardH()
     const COL_X = 420
     const GAP_Y = 40
     const n = (S.data.shots || []).length
@@ -481,10 +502,10 @@ function buildSizesAndLayout() {
     const col = Math.floor(i / PER_COL)
     const row = i % PER_COL
     const x = shotX + col * COL_W
-    const y = 60 + row * 300
+    const y = 60 + row * (shotCardH() + 40)
     const ks = 'shot:' + s.id
     S.layout[ks] = { x, y }
-    S.size[ks] = SIZES.shot
+    S.size[ks] = { w: SIZES.shot.w, h: shotCardH() }
     // 每条成片一个节点；收起的只占一条窄条，位置按累计高度往下排
     let cursor = y
     videoRuns(s).forEach((r, j) => {
@@ -492,7 +513,7 @@ function buildSizesAndLayout() {
       const collapsed = vidFolded(r.path)
       // 成片节点跟着自己那一列的镜头一起右移，不会跑到别的列上
       S.layout[k] = { x: x + (vidX - shotX), y: cursor }
-      S.size[k] = collapsed ? SIZES.vidFold : SIZES.vid
+      S.size[k] = collapsed ? SIZES.vidFold : { w: SIZES.vid.w, h: vidCardH() }
       cursor += S.size[k].h + 14
     })
   })
@@ -530,6 +551,15 @@ function render() {
   })
   drawEdges()
 }
+
+// 卡片上的播放按钮：委托一次就够，节点重渲染不影响
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest && e.target.closest('[data-play]')
+  if (!btn) return
+  e.stopPropagation()
+  e.preventDefault()
+  openPlayer(btn.dataset.play, btn.dataset.label || '播放')
+}, true)
 
 function addNode(key, html) {
   const p = posOf(key)
@@ -597,8 +627,11 @@ function shotNode(s) {
       <button class="pick" data-${folded ? 'vunfold' : 'vfold'}="${esc(master.path)}">${folded ? '展开' : '收起'}</button>`
     const thumb = folded
       ? '<div class="meta" style="padding:4px 0">已收起</div>'
-      : `<video class="thumb" src="${fpathLive(master.path)}"${master.poster ? ` poster="${fpathLive(master.poster)}"` : ''}
-           muted loop preload="metadata" onmouseenter="try{this.play().catch(()=>{})}catch(_){}" onmouseleave="try{this.pause()}catch(_){}"></video>`
+      : `<div style="position:relative">
+          <video class="thumb" style="height:${shotThumbH()}px;object-fit:contain" src="${fpathLive(master.path)}"${master.poster ? ` poster="${fpathLive(master.poster)}"` : ''}
+           muted loop preload="metadata" onmouseenter="try{this.play().catch(()=>{})}catch(_){}" onmouseleave="try{this.pause()}catch(_){}"></video>
+          <button type="button" class="playbtn" data-play="${esc(master.path)}">▶ 播放</button>
+        </div>`
     vidBox = `<div style="margin-top:8px;border-top:1px solid #222c38;padding-top:6px">
       <div class="meta" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:4px">
         <span class="badge">seed ${esc(String(master.seed || ''))}</span>${others}${btns}</div>
@@ -617,7 +650,7 @@ function shotNode(s) {
           const from = String((s.state || {}).interpolated_from || '')
           if (!cur || !(/_48fps\b/i.test(cur) || from)) return ''
           if (from && cur !== from && !/_48fps\b/i.test(cur)) return ''
-          return `<span class="badge interp" title="母版是补帧版：${esc(cur.split(/[\\/]/).pop())}（原片在成片列表里）">已补帧</span>`
+          return `<span class="badge interp" title="母版是补帧版：${esc(cur.split(/[\\/]/).pop())} · 原片在成片列表里">已补帧</span>`
         })()}
       </div>
       ${vidBox}
@@ -641,7 +674,7 @@ function vidNode(s, run, idx) {
     return head + '<div class="body" style="padding:6px"><div class="meta">已收起</div></div>'
   }
   const cover = run.poster ? ` poster="${fpath(run.poster)}"` : ''
-  return head + `<div class="body" style="padding:6px"><video class="thumb" src="${fpathLive(p)}"${cover} muted loop preload="metadata"
+  return head + `<div class="body" style="padding:6px"><video class="thumb" style="height:${vidThumbH()}px;object-fit:contain" src="${fpathLive(p)}"${cover} muted loop preload="metadata"
       onmouseenter="try{this.play().catch(()=>{})}catch(_){}" onmouseleave="try{this.pause()}catch(_){}"></video></div>`
 }
 
@@ -692,7 +725,7 @@ function drawEdges() {
       }
     } catch (err) {
       throw new Error(`drawEdges 第 ${i} 个镜头 ${s.id} 出错：${err.message}` +
-        `（chars=${Array.isArray(s.characters)} scns=${Array.isArray(s.scenes)}）`)
+        `chars=${Array.isArray(s.characters)} scns=${Array.isArray(s.scenes)}`)
     }
   }
   edgesEl.innerHTML = segs.join('')
@@ -714,11 +747,11 @@ function renderAssets() {
      </div>`
   const addRow = (id, text) => `<div class="asset" id="${id}"><div style="width:34px;height:34px;border-radius:4px;background:#10151b;display:flex;align-items:center;justify-content:center;color:#4fa3ff">+</div><div><div class="name" style="color:#4fa3ff">${text}</div></div></div>`
 
-  $('charList').innerHTML = (characters.length ? characters.map((c) => cardRow('char:' + c.id, c)).join('') : '<div class="sub" style="color:#4d5763">（还没有角色卡）</div>')
+  $('charList').innerHTML = (characters.length ? characters.map((c) => cardRow('char:' + c.id, c)).join('') : '<div class="sub" style="color:#4d5763">还没有角色卡</div>')
     + addRow('newChar', '新建角色')
-  $('sceneList').innerHTML = (scenes.length ? scenes.map((s) => cardRow('scene:' + s.id, s)).join('') : '<div class="sub" style="color:#4d5763">（还没有场景卡）</div>')
+  $('sceneList').innerHTML = (scenes.length ? scenes.map((s) => cardRow('scene:' + s.id, s)).join('') : '<div class="sub" style="color:#4d5763">还没有场景卡</div>')
     + addRow('newScene', '新建场景')
-  $('propList').innerHTML = (props.length ? props.map((p) => cardRow('prop:' + p.id, p)).join('') : '<div class="sub" style="color:#4d5763">（还没有道具卡）</div>')
+  $('propList').innerHTML = (props.length ? props.map((p) => cardRow('prop:' + p.id, p)).join('') : '<div class="sub" style="color:#4d5763">还没有道具卡</div>')
     + addRow('newProp', '新建道具')
 
   document.querySelectorAll('#charList .asset[data-key], #sceneList .asset[data-key]').forEach((el) => {
@@ -733,7 +766,7 @@ function renderAssets() {
     const pid = el.dataset.key.slice(5)          // 'prop:xxx' → 'xxx'
     el.onclick = () => {
       const nm = el.querySelector('.name')
-      toast('道具卡：' + (nm ? nm.textContent : '') + '（在镜头面板里勾选使用）')
+      toast('道具卡：' + (nm ? nm.textContent : '') + '在镜头面板里勾选使用')
     }
     const del = document.createElement('button')
     del.textContent = '×'
@@ -774,8 +807,8 @@ function renderStats() {
     const epFps = Number((S.data.project || {}).fps) || 24
     fpsEl.textContent = epFps >= 48 ? '48fps · 出片后自动补帧' : '24fps'
     fpsEl.title = epFps >= 48
-      ? '这一集是 48fps：每个镜头出片完自动补帧（建集时定的，改不了）'
-      : '这一集是 24fps：出片不补帧（建集时定的）'
+      ? '这一集是 48fps：每个镜头出片完自动补帧 · 建集时定的，改不了'
+      : '这一集是 24fps：出片不补帧 · 建集时定的'
   }
 }
 
@@ -800,6 +833,9 @@ $('projOri').onchange = async () => {
     body: JSON.stringify({ orientation: val }),
   })
   S.data.project.orientation = val
+  buildSizesAndLayout()
+  render()
+  fit()
 }
 
 // ---------------------------------------------------------------- 视图
@@ -868,7 +904,7 @@ $('tidyBtn').onclick = async () => {
   render()
   fit()
   await saveLayout()
-  toast(`已重新排列 ${n} 个节点（一列最多 5 个镜头）`)
+  toast(n ? `已重新排列 ${n} 个节点，一列排 5 个` : '布局本来就是网格')
 }
 
 // ---------------------------------------------------------------- 右侧面板：抽屉式
@@ -1241,7 +1277,7 @@ function renderInspector() {
 
 function _renderInspector() {
   if (S.sel.size === 0) { insp.innerHTML = '<div class="empty">选中一个节点</div>'; return }
-  if (S.sel.size > 1) { insp.innerHTML = `<div class="empty">已选 ${S.sel.size} 个节点<br>（批量操作下一版接）</div>`; return }
+  if (S.sel.size > 1) { insp.innerHTML = `<div class="empty">已选 ${S.sel.size} 个节点<br>批量操作下一版接</div>`; return }
   const key = [...S.sel][0]
   const parts = key.split(':')
   const type = parts[0]
@@ -1273,48 +1309,48 @@ const RAW_PROMPT_PLACEHOLDER =
   + '<Subject 4> is the spoken line <d>[Chinese] 台词</d>.\n'
   + '\n'
   + 'summary:\n'
-  + '（这一段发生什么：谁先动手、接触点在哪、东西最后落在哪）\n'
+  + ' · 这一段发生什么：谁先动手、接触点在哪、东西最后落在哪\n'
   + '\n'
   + 'retention_analysis:\n'
   + '<Subject 1> (appears in every shot): identity_preserved - 脸、发型、身体来自 <Picture 1>，服装是这一镜的起始状态。\n'
   + '<Subject 2> (appears in every shot): fully_preserved - 所在空间来自 <Picture 2>，整镜留在画面里。\n'
   + '\n'
   + 'detailed_description:\n'
-  + '（一个动作一行，按先后顺序排，每行一句）\n'
+  + ' · 一个动作一行，按先后顺序排，每行一句\n'
   + '\n'
   + 'overall_soundscape:\n'
-  + '（环境音：脚步声、呼吸、远处的声音）\n'
+  + ' · 环境音：脚步声、呼吸、远处的声音\n'
   + '\n'
   + 'non_diegetic_music:\n'
   + 'N/A'
 
 const HELP = {
-  'char.look': '外形锚点：只写"能拿帧核对"的细节。\n· 落在身体部位上，说明左右：右颧骨下方一颗小黑痣\n· 用量词，不写形容词：头发垂到锁骨、胡茬铺到下颌\n· 身高/体型必须写具体数字：身高168cm、身材匀称、腿部比例自然（别写"九头身/大长腿"，模型不认形容词，只认数字）\n· 3–8 条就够，越多越摊薄\n例：深眼窝，灰白胡茬铺到下颌，左眉尾一道旧疤，寸头，身高182cm，肩宽腿长',
-  'char.outfit': '服装：从外到内逐层写，带材质和颜色，写中文即可（生图前会自动翻成英文）。\n· 层次写「外套罩着内搭」（例：白衬衫罩着黑色蕾丝胸罩），别把内衣和外衣并列列，模型会当成全露\n· 外套必须写清状态：「扣好/拉上/扣到领口」，否则模型会画成敞开\n· 想露边就点明「里面完全遮住，只露哪一处」（例：只露领口蕾丝边和两边肩带）\n· 例：白色衬衫扣到领口、罩着黑色蕾丝胸罩，胸罩完全被遮住只露两边肩带；黑色包臀裙，腰头只露一点白蕾丝；肉色丝袜，老爹鞋',
+  'char.look': '外形锚点：只写"能拿帧核对"的细节。\n· 落在身体部位上，说明左右：右颧骨下方一颗小黑痣\n· 用量词，不写形容词：头发垂到锁骨、胡茬铺到下颌\n· 身高/体型必须写具体数字：身高168cm、身材匀称、腿部比例自然 · 别写"九头身/大长腿"，模型不认形容词，只认数字\n· 3–8 条就够，越多越摊薄\n例：深眼窝，灰白胡茬铺到下颌，左眉尾一道旧疤，寸头，身高182cm，肩宽腿长',
+  'char.outfit': '服装：从外到内逐层写，带材质和颜色，写中文即可 · 生图前会自动翻成英文。\n· 层次写「外套罩着内搭」 · 例：白衬衫罩着黑色蕾丝胸罩，别把内衣和外衣并列列，模型会当成全露\n· 外套必须写清状态：「扣好/拉上/扣到领口」，否则模型会画成敞开\n· 想露边就点明「里面完全遮住，只露哪一处」 · 例：只露领口蕾丝边和两边肩带\n· 例：白色衬衫扣到领口、罩着黑色蕾丝胸罩，胸罩完全被遮住只露两边肩带；黑色包臀裙，腰头只露一点白蕾丝；肉色丝袜，老爹鞋',
   'char.props': '道具：常随身、且跨镜不能变的东西，写清在哪只手。\n例：右手一把银色活动扳手；左手腕一块黑色手表',
   'char.name': '给人看的中文名，会出现在画布和提示词注释里。',
-  'char.label': '可选。写进提示词时的英文短标签，留空就只用编号指代（推荐留空）。',
+  'char.label': '可选。写进提示词时的英文短标签，留空就只用编号指代 · 推荐留空。',
   'scene.look': '空间：写"构成"而不是"氛围"——有什么、什么材质、怎么排布。\n例：锈蚀钢管沿两侧墙面走，油污发动机组，钢格栅走道，头顶一盏红色工作灯',
   'scene.light': '光：光源 + 方向 + 软硬。\n例：头顶一盏红色工作灯，硬光从上方打下，墙面金属反光',
   'image.action': '这一格的定格状态：谁、在做什么、动作停在哪一瞬。\n有参考图时写 the subject in Image N，别复述长相。\n例：the subject in Image 1 crouches beside the engine gripping a wrench',
-  'video.subject_definitions': '① 主体定义：每张参考图是谁、是什么地方。\n勾选角色 / 场景会自动写好，直接用。\n要补参考图里没有的东西（半身图的下半身、容器内部、画框外的背景）——写法见帮助文档 2.2.1「细化主体定义」。',
+  'video.subject_definitions': '① 主体定义：每张参考图是谁、是什么地方。\n勾选角色 / 场景会自动写好，直接用。\n要补参考图里没有的东西 · 半身图的下半身、容器内部、画框外的背景——写法见帮助文档 2.2.1「细化主体定义」。',
   'video.summary': '② 摘要：这一段整体发生什么，一句话说清因果。\n必答四问：谁先动手 / 接触点在哪 / 道具落在哪 / 结尾什么状态。\n可以带上段序号和景别/时间，先写 Segment 1 of five. A vertical shot at dusk. 再接动作。\n例：角色1把扳手搁在管子上走向角色2，角色2把检查板递过去，两人低头一起看',
-  'video.retention': '③ 保留项：这一镜特别要求"不能变"的东西。\n每张参考图一行已由后端自动生成（形如 appears in [Shot 1]: fully_preserved - 与参考图一致），这里只补额外的。\n例：扳手必须一直是银色那把；她的安全帽不能摘',
-  'beats': '④ 逐拍细节：一行一拍，按时间顺序写，每拍一个可看的动作。\n用先后词（先/然后/接着）连起来，别把两拍并成一拍。\n例：\n他把扳手搁在铁管上，松了手\n他往前迈两步，走近她\n她把检查板递过去，两人一起低头看',
-  'video.soundscape': '⑤ 环境声：只写同期能听到的——环境声 + 动作声 + 呼吸。\n台词不写在这里（台词在拍子里）。\n例：滴水声、雨点打在铁皮上、靴子踩过湿钢格栅、两人的呼吸',
-  'video.raw': '整段覆盖：这里写的会原样发给模型（只把名字归一成 <Subject N>）。\n用途：试验不同写法，或完全手控。留空则用六段。',
-  'video.music': '⑥ 配乐：只写配器、速度、力度变化，不写情绪词。没有就留空（输出 N/A）。\n例：低频电子脉冲，慢速，结尾骤然停',
+  'video.retention': '③ 保留项：这一镜特别要求"不能变"的东西。\n每张参考图一行已由后端自动生成 · 形如 appears in [Shot 1]: fully_preserved - 与参考图一致，这里只补额外的。\n例：扳手必须一直是银色那把；她的安全帽不能摘',
+  'beats': '④ 逐拍细节：一行一拍，按时间顺序写，每拍一个可看的动作。\n用先后词 · 先/然后/接着连起来，别把两拍并成一拍。\n例：\n他把扳手搁在铁管上，松了手\n他往前迈两步，走近她\n她把检查板递过去，两人一起低头看',
+  'video.soundscape': '⑤ 环境声：只写同期能听到的——环境声 + 动作声 + 呼吸。\n台词不写在这里 · 台词在拍子里。\n例：滴水声、雨点打在铁皮上、靴子踩过湿钢格栅、两人的呼吸',
+  'video.raw': '整段覆盖：这里写的会原样发给模型 · 只把名字归一成 <Subject N>。\n用途：试验不同写法，或完全手控。留空则用六段。',
+  'video.music': '⑥ 配乐：只写配器、速度、力度变化，不写情绪词。没有就留空 · 输出 N/A。\n例：低频电子脉冲，慢速，结尾骤然停',
   'gen.note': '空镜的补充描述：写材质、布局、能看见的东西，越具体越像真照片。\n中文即可，生成前会自动翻成英文。\n例：磨花的深色木地板、玻璃上有手印和灰尘、窗外城市灯光有光晕、35mm 实拍、轻微噪点',
   'project.retention': '全剧保留项：写一次，所有镜头都会带上。\n只写"跨镜必须不变"的：服装、标志性配饰、道具。\n例：角色1永远穿深蓝油布外套；角色2永远戴白安全帽和橙色反光背心；扳手始终是银色那把',
   'project.sage': '提速开关：把画面计算的算法换成更快的那个，一般能快一半左右，画质看不出差别。\n\n· 自动 —— 一般用这个，按显卡自己挑\n· 极速 —— 50 系显卡专用，通常最快；出错就退回「自动」\n· 关 —— 排查问题时用',
-  'project.grade': '电影感调色：出片后自动跑一次 ffmpeg 垂直渐变，把画面下半幅压暗。\n\n为什么需要：模型自己能把上/下亮度差做到最多 19.5，而官方样例是 34.3——\n地面（尤其湿地反光）天生偏亮，提示词压不下去。一条渐变（顶 ×1.10 / 底 ×0.76）\n实测把差值拉到 32.7–35.0，暗部占比 33–35%，与样例基本重合。\n\n确定性操作，不引入随机性；原片保留为 *_raw.mp4，调色版为 *_graded.mp4。\n配合「5 秒 3 刀 + 人物占比 ≤1/6 + 逆光剪影」才完整，单开调色只是压暗。',
+  'project.grade': '电影感调色：出片后自动跑一次 ffmpeg 垂直渐变，把画面下半幅压暗。\n\n为什么需要：模型自己能把上/下亮度差做到最多 19.5，而官方样例是 34.3——\n地面 · 尤其湿地反光天生偏亮，提示词压不下去。一条渐变 · 顶 ×1.10 / 底 ×0.76\n实测把差值拉到 32.7–35.0，暗部占比 33–35%，与样例基本重合。\n\n确定性操作，不引入随机性；原片保留为 *_raw.mp4，调色版为 *_graded.mp4。\n配合「5 秒 3 刀 + 人物占比 ≤1/6 + 逆光剪影」才完整，单开调色只是压暗。',
   // 角色卡和场景卡直接用 role 名（look/outfit/props/light），这里补一份
-  'outfit': '服装：从外到内逐层写，带材质和颜色，写中文即可（生图前会自动翻成英文）。\n· 层次写「外套罩着内搭」（例：白衬衫罩着黑色蕾丝胸罩），别把内衣和外衣并列列，模型会当成全露\n· 外套必须写清状态：「扣好/拉上/扣到领口」，否则模型会画成敞开\n· 想露边就点明「里面完全遮住，只露哪一处」（例：只露领口蕾丝边和两边肩带）\n· 例：白色衬衫扣到领口、罩着黑色蕾丝胸罩，胸罩完全被遮住只露两边肩带；黑色包臀裙，腰头只露一点白蕾丝；肉色丝袜，老爹鞋',
+  'outfit': '服装：从外到内逐层写，带材质和颜色，写中文即可 · 生图前会自动翻成英文。\n· 层次写「外套罩着内搭」 · 例：白衬衫罩着黑色蕾丝胸罩，别把内衣和外衣并列列，模型会当成全露\n· 外套必须写清状态：「扣好/拉上/扣到领口」，否则模型会画成敞开\n· 想露边就点明「里面完全遮住，只露哪一处」 · 例：只露领口蕾丝边和两边肩带\n· 例：白色衬衫扣到领口、罩着黑色蕾丝胸罩，胸罩完全被遮住只露两边肩带；黑色包臀裙，腰头只露一点白蕾丝；肉色丝袜，老爹鞋',
   'props': '道具：跨镜不能变的东西，写清在哪只手。\n例：右手一把银色活动扳手；左手腕一块黑色手表',
   'name': '给人看的中文名，会出现在画布和提示词注释里。',
   'label': '可选。写进提示词时的英文短标签。留空更好——模型优先认编号指代。',
   'light': '光：光源 + 方向 + 软硬。\n例：头顶一盏红色工作灯，硬光从上方打下',
-  'video.steps': '步数：走得越多画面越稳，但时间成倍涨。\n\n实测（同提示词、同种子、同 124 帧）：\n· 8 步：298 秒\n· 20 步：582 秒（快两倍的时间），画质和动作都没明显变好\n所以默认给你 8 步和 25 步两档，别的一概不收。',
+  'video.steps': '步数：走得越多画面越稳，但时间成倍涨。\n\n实测 · 同提示词、同种子、同 124 帧：\n· 8 步：298 秒\n· 20 步：582 秒 · 快两倍的时间，画质和动作都没明显变好\n所以默认给你 8 步和 25 步两档，别的一概不收。',
   'video.mode': '两个页签就是两种出片方式：\n· 用参考图出片：拿角色图 + 场景图 + 你写的文字生成，人物最像，但镜头基本不动\n· 用首帧出片：先出一张首帧图，再让它往下演，镜头真的会动，同样长度还快一倍\n\n选法：要追、要打、镜头要动 → 用首帧出片；对话、静镜、锁脸 → 用参考图出片。',
 }
 
@@ -1351,10 +1387,10 @@ function runListHtml(s) {
     return `<div class="runrow${isCur ? ' on' : ''}">
       <span class="meta" style="flex:1;word-break:break-all">${esc(String(r.seed))} · ${esc(name)}</span>
       <button type="button" class="ghost" data-pick="${esc(r.path)}"${isCur ? ' disabled' : ''}>${isCur ? '当前母版' : '用这条'}</button>
-      <button type="button" class="ghost" data-forget="${esc(r.path)}" title="移除这条成片（画布 out 目录里的文件一起删）" style="padding:0 6px;color:#e8615a">删</button>
+      <button type="button" class="ghost" data-forget="${esc(r.path)}" title="移除这条成片 · 画布 out 目录里的文件一起删" style="padding:0 6px;color:#e8615a">删</button>
     </div>`
   }).join('')
-  return `<div class="field"><label>本镜成片（${runs.length} 条）</label>
+  return `<div class="field"><label>本镜成片 · ${runs.length} 条</label>
     ${rows}
     <div class="meta">衔接、末帧都取「当前母版」；没选就是最后一条</div></div>`
 }
@@ -1398,7 +1434,7 @@ function styleField(label, value, fallback) {
   return `<div class="field"><label>${label}</label>
     <select data-style="1">
       ${opts.map((s) => `<option value="${s.id}"${s.id === cur ? ' selected' : ''}>${esc(s.zh)}</option>`).join('')}
-      <option value="__custom__"${isCustom ? ' selected' : ''}>自定义（自己写一句）</option>
+      <option value="__custom__"${isCustom ? ' selected' : ''}>自定义 · 自己写一句</option>
     </select>
     <div class="style-custom" style="display:${isCustom ? 'block' : 'none'};margin-top:6px">
       <textarea data-style-custom style="min-height:70px" placeholder="写一句整张图该怎么渲染，中英文都行。例：2D 卡通人物，平涂加描边，背景是实拍真实场景">${esc(customVal)}</textarea>
@@ -1411,7 +1447,7 @@ function durationField(engine, value) {
   const e = (S.engines || []).find((x) => x.id === engine) || {}
   const opts = e.durations || [4, 6, 8, 10]
   const cur = Number(value) || opts[0]
-  return `<div class="field"><label>时长（${esc(e.name || engine)} 支持 ${opts.join(' / ')} 秒）</label>
+  return `<div class="field"><label>时长 · ${esc(e.name || engine)} 支持 ${opts.join(' / ')} 秒</label>
     <select data-role="seconds">${opts.map((sec) =>
       `<option value="${sec}"${sec === cur ? ' selected' : ''}>${sec} 秒</option>`).join('')}</select>
     ${opts.includes(cur) ? '' : `<div class="meta" style="color:#e0a33a">现在是 ${cur}s，这个引擎不支持，出片会按帧网格对齐</div>`}</div>`
@@ -1464,7 +1500,7 @@ function shotPanel(s) {
   const _fl2vBlocked = fl2vBlocked()
   // 变量按钮：同一套按钮，整段写和分段写各放一份（离输入框近，少跑鼠标）
   const tokChips = (target) => (refSlots.length ? `<div class="chips" data-tok-in="${target || ''}" style="margin:6px 0 6px">${refSlots.map((r) =>
-    `<button type="button" class="chip ins" data-tok="<Subject ${r.i}>" title="插入 <Subject ${r.i}>（${esc(r.name)}）">&lt;Subject ${r.i}&gt;</button>`).join('')}
+    `<button type="button" class="chip ins" data-tok="<Subject ${r.i}>" title="插入 <Subject ${r.i}>${esc(r.name)}">&lt;Subject ${r.i}&gt;</button>`).join('')}
     <button type="button" class="chip ins" data-tok="<d></d>" title="插入台词块，光标落在中间">&lt;d&gt;台词&lt;/d&gt;</button>
   </div>` : '')
   const videoTab = _fl2vBlocked
@@ -1497,19 +1533,19 @@ function shotPanel(s) {
   const charChips = S.data.characters.map((c) => `
     <label class="chip ${cast.includes(c.id) ? 'on' : ''}">
       <input type="checkbox" data-cast="char" value="${c.id}" ${cast.includes(c.id) ? 'checked' : ''}>
-      ${esc(c.name || c.id)}${c.ref ? picTag(c.id) : '（缺参考）'}
+      ${esc(c.name || c.id)}${c.ref ? picTag(c.id) : '缺参考'}
     </label>`).join('')
   const sceneChips = S.data.scenes.map((x) => `
     <label class="chip ${sets.includes(x.id) ? 'on' : ''}">
       <input type="checkbox" data-cast="scene" value="${x.id}" ${sets.includes(x.id) ? 'checked' : ''}>
-      ${esc(x.name || x.id)}${x.ref ? picTag(x.id) : '（缺参考）'}
+      ${esc(x.name || x.id)}${x.ref ? picTag(x.id) : '缺参考'}
     </label>`).join('')
   // 道具卡：一件道具 = 一个 <Subject N>，固定靠 <Picture N> 绑定；
   // 挂太多会挤掉场景（9 张上限），预算在 core/refs.py 里按场景+道具数扣
   const propChips = (S.data.props || []).map((x) => `
     <label class="chip ${propsOn.includes(x.id) ? 'on' : ''}">
       <input type="checkbox" data-cast="prop" value="${x.id}" ${propsOn.includes(x.id) ? 'checked' : ''}>
-      ${esc(x.name || x.id)}${x.ref ? picTag(x.id) : '（缺参考）'}
+      ${esc(x.name || x.id)}${x.ref ? picTag(x.id) : '缺参考'}
     </label>`).join('')
 
   const sceneRefCount = S.data.scenes.filter((x) => sets.includes(x.id) && x.ref).length
@@ -1554,20 +1590,20 @@ function shotPanel(s) {
   const _proj = S.data.project || {}
   const videoOnlySettings = `<div class="field"><label>出片模型档位</label>
       <select data-role="project.model_tier">
-        <option value="default"${(_proj.model_tier || 'default') === 'default' ? ' selected' : ''}>标准（上面选的模型，需要 ≥16 GB 显存）</option>
-        <option value="w4a8"${_proj.model_tier === 'w4a8' ? ' selected' : ''}>显存不够时用（8G 显卡能跑，出图小一点）</option>
+        <option value="default"${(_proj.model_tier || 'default') === 'default' ? ' selected' : ''}>标准 · 上面选的模型，需要 ≥16 GB 显存</option>
+        <option value="w4a8"${_proj.model_tier === 'w4a8' ? ' selected' : ''}>显存不够时用 · 8G 显卡能跑，出图小一点</option>
       </select></div>
     <div class="field"><label>电影感调色${helpIcon('project.grade')}</label>
       <select data-role="project.grade">
-        <option value=""${!_proj.grade ? ' selected' : ''}>关（原片直出）</option>
+        <option value=""${!_proj.grade ? ' selected' : ''}>关 · 原片直出</option>
         <option value="cinematic"${_proj.grade === 'cinematic' ? ' selected' : ''}>开 · 垂直渐变压暗地面</option>
       </select>
       <div class="meta">出片后自动跑一次 ffmpeg 调色，完全确定性；原片保留为 <code>*_raw</code>。</div></div>
     <div class="field"><label>提速开关${helpIcon('project.sage')}</label>
       <select data-role="project.sage">
-        <option value="auto"${(_proj.sage || 'auto') === 'auto' ? ' selected' : ''}>开 · 自动（按显卡自己挑，一般用这个）</option>
-        <option value="sageattn_qk_int8_pv_fp8_cuda++"${_proj.sage === 'sageattn_qk_int8_pv_fp8_cuda++' ? ' selected' : ''}>开 · 极速（50 系显卡专用，最快）</option>
-        <option value="disabled"${_proj.sage === 'disabled' ? ' selected' : ''}>关（排查问题时用，慢一倍）</option>
+        <option value="auto"${(_proj.sage || 'auto') === 'auto' ? ' selected' : ''}>开 · 自动 · 按显卡自己挑，一般用这个</option>
+        <option value="sageattn_qk_int8_pv_fp8_cuda++"${_proj.sage === 'sageattn_qk_int8_pv_fp8_cuda++' ? ' selected' : ''}>开 · 极速 · 50 系显卡专用，最快</option>
+        <option value="disabled"${_proj.sage === 'disabled' ? ' selected' : ''}>关 · 排查问题时用，慢一倍</option>
       </select>
       <div class="meta">全项目生效，单镜可用 <code>sage</code> 字段覆盖。开关画质看不出差别。</div></div>`
 
@@ -1584,22 +1620,22 @@ function shotPanel(s) {
     </div>
     <div class="field"><label>与上一镜的衔接${helpIcon('video.link')}</label>
       <select data-role="video.link">
-        <option value="none"${(vid.link || 'none') === 'none' ? ' selected' : ''}>硬切（不接上一镜）</option>
-        <option value="black"${vid.link === 'black' ? ' selected' : ''}>黑场（头尾淡入淡出）</option>
-        <option value="latent"${vid.link === 'latent' ? ' selected' : ''}>接着上一镜往下演（接得最顺，推荐）</option>
+        <option value="none"${(vid.link || 'none') === 'none' ? ' selected' : ''}>硬切 · 不接上一镜</option>
+        <option value="black"${vid.link === 'black' ? ' selected' : ''}>黑场 · 头尾淡入淡出</option>
+        <option value="latent"${vid.link === 'latent' ? ' selected' : ''}>接着上一镜往下演 · 接得最顺，推荐</option>
         <option value="latent_head"${vid.link === 'latent_head' ? ' selected' : ''}>只给下一镜打底，自己从头演</option>
-        <option value="frame"${vid.link === 'frame' ? ' selected' : ''}>钉住上一镜最后一帧（接缝最准）</option>
+        <option value="frame"${vid.link === 'frame' ? ' selected' : ''}>钉住上一镜最后一帧 · 接缝最准</option>
       </select></div>
     <div class="field"><label>接续帧数${helpIcon('video.link_frames')}</label>
       <select data-role="video.link_frames">
-        <option value="5"${((Number(vid.link_frames) || 22) === 5) ? ' selected' : ''}>5 帧（0.2 秒，只给接续线索）</option>
-        <option value="22"${((Number(vid.link_frames) || 22) === 22) ? ' selected' : ''}>22 帧（0.9 秒，动作延续更明显 · 默认）</option>
-        <option value="39"${(Number(vid.link_frames) === 39) ? ' selected' : ''}>39 帧（1.6 秒，最连贯但最占动作时间）</option>
+        <option value="5"${((Number(vid.link_frames) || 22) === 5) ? ' selected' : ''}>5 帧 · 0.2 秒，只给接续线索</option>
+        <option value="22"${((Number(vid.link_frames) || 22) === 22) ? ' selected' : ''}>22 帧 · 0.9 秒，动作延续更明显 · 默认</option>
+        <option value="39"${(Number(vid.link_frames) === 39) ? ' selected' : ''}>39 帧 · 1.6 秒，最连贯但最占动作时间</option>
       </select></div>
     <div class="field"><label>步数${helpIcon('video.steps')}</label>
       <select data-role="video.steps">
-        <option value="8"${(Number(vid.steps) || 8) === 8 ? ' selected' : ''}>8 步（快，画质略降）</option>
-        <option value="25"${Number(vid.steps) === 25 ? ' selected' : ''}>25 步（慢，画面更稳）</option>
+        <option value="8"${(Number(vid.steps) || 8) === 8 ? ' selected' : ''}>8 步 · 快，画质略降</option>
+        <option value="25"${Number(vid.steps) === 25 ? ' selected' : ''}>25 步 · 慢，画面更稳</option>
       </select></div>
     <div class="actions">
       <button id="btnVideo">出视频</button>
@@ -1614,26 +1650,26 @@ function shotPanel(s) {
     <h3>${esc(s.id)} · 镜头</h3>
     <button class="ghost" id="btnDelShot" style="color:#e8615a;font-size:11px;padding:2px 8px;margin-bottom:8px">删除这个镜头</button>
     ${runListHtml(s)}
-    <div class="field"><label>这一镜有谁（角色，可多选）</label>
+    <div class="field"><label>这一镜有谁 · 角色，可多选</label>
       <div class="chips">${charChips || '<span class="meta">还没有角色卡</span>'}</div></div>
-    <div class="field"><label>这一镜在哪（场景）</label>
+    <div class="field"><label>这一镜在哪 · 场景</label>
       <div class="chips">${sceneChips || '<span class="meta">还没有场景卡</span>'}</div></div>
-    <div class="field"><label>这一镜里的道具（道具卡，可多选）</label>
+    <div class="field"><label>这一镜里的道具 · 道具卡，可多选</label>
       <div class="chips">${propChips || '<span class="meta">还没有道具卡</span>'}</div></div>
     <h3 style="margin-top:14px">视频 · 提示词素材</h3>
     <div style="display:flex;gap:6px;margin:4px 0 8px">
       <button type="button" class="ghost" data-vtab="ref2v" style="flex:1;${videoTab !== 'fl2v' ? 'background:#233445;border-color:#3a5a7a;color:#cfe0ef' : ''}">用参考图出片</button>
-      <button type="button" class="ghost" data-vtab="fl2v"${_fl2vBlocked ? ` disabled title="显存 ${vramGb()} GB：用首帧出片只有 int8 主模型（19.53 GB），显存不到 ${VRAM_FL2V_MIN} GB 跑不动"` : ''} style="flex:1;${videoTab === 'fl2v' ? 'background:#233445;border-color:#3a5a7a;color:#cfe0ef' : ''}${_fl2vBlocked ? ';opacity:.45;cursor:not-allowed' : ''}">用首帧出片${_fl2vBlocked ? '（显存不足）' : ''}</button>
+      <button type="button" class="ghost" data-vtab="fl2v"${_fl2vBlocked ? ` disabled title="显存 ${vramGb()} GB：用首帧出片只有 int8 主模型 · 19.53 GB，显存不到 ${VRAM_FL2V_MIN} GB 跑不动"` : ''} style="flex:1;${videoTab === 'fl2v' ? 'background:#233445;border-color:#3a5a7a;color:#cfe0ef' : ''}${_fl2vBlocked ? ';opacity:.45;cursor:not-allowed' : ''}">用首帧出片${_fl2vBlocked ? ' · 显存不足' : ''}</button>
     </div>
-    ${_fl2vBlocked ? `<div class="meta" style="margin:-2px 0 8px;color:#e0a33a">显存 ${vramGb()} GB：这条链没有低显存档版本（只有 int8 主模型 19.53 GB），已禁用。要用的话请上 ${VRAM_FL2V_MIN} GB 以上的显卡。</div>` : ''}
-    <div class="meta" style="margin:-2px 0 8px;color:#8fa3b8">画幅（横屏 / 竖屏）在右上角切，它同时管出片尺寸和空镜比例。</div>
+    ${_fl2vBlocked ? `<div class="meta" style="margin:-2px 0 8px;color:#e0a33a">显存 ${vramGb()} GB：这条链没有低显存档版本 · 只有 int8 主模型 19.53 GB，已禁用。要用的话请上 ${VRAM_FL2V_MIN} GB 以上的显卡。</div>` : ''}
+    <div class="meta" style="margin:-2px 0 8px;color:#8fa3b8">画幅 · 横屏 / 竖屏在右上角切，它同时管出片尺寸和空镜比例。</div>
     ${videoTab === 'fl2v' ? '' : videoOnlySettings}
     ${videoTab === 'fl2v' ? `<div style="border:1px solid var(--line);border-left:3px solid #4fa3ff;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
     <h3 style="margin:0 0 4px;font-size:12px">① 生成首帧图 · 点下面的「出首帧」</h3>
     <div class="meta" style="margin:0 0 8px">下面的参数只进<b>图片</b>提示词，决定这张图长什么样，不影响出片耗时。</div>
     <label class="meta" style="display:flex;align-items:center;gap:5px;margin:0 0 8px;cursor:pointer">
       <input type="checkbox" id="fl2vShort"${Number((S.data.project || {}).fl2v_short ?? 768) > 0 ? ' checked' : ''}>
-      等比缩到 768 短边生成（关掉按项目尺寸出，生图和出片都慢一倍）</label>
+      等比缩到 768 短边生成 · 关掉按项目尺寸出，生图和出片都慢一倍</label>
     ${styleField('画风', s.style, (S.data.project || {}).style)}
     <div class="row">${selectField('景别', 'size', img.size)}${selectField('机位角度', 'angle', img.angle)}</div>
     <div class="row">${selectField('焦距', 'lens', img.lens)}${selectField('景深', 'depth', img.depth)}</div>
@@ -1650,31 +1686,31 @@ function shotPanel(s) {
         + list.map((x) => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.name || x.id)}</option>`).join('')
       return `<div class="row" style="margin:0 0 6px">
         <div class="field"><label>角色参考</label>
-          <select data-role="video.kf_char">${opt(chars, vid.kf_char, chars.length ? '自动（第一个角色卡）' : '没有可用的角色卡')}</select></div>
+          <select data-role="video.kf_char">${opt(chars, vid.kf_char, chars.length ? '自动 · 第一个角色卡' : '没有可用的角色卡')}</select></div>
         <div class="field"><label>场景参考</label>
-          <select data-role="video.kf_scene">${opt(scenes, vid.kf_scene, scenes.length ? '自动（第一个场景卡）' : '没有可用的场景卡')}</select></div>
+          <select data-role="video.kf_scene">${opt(scenes, vid.kf_scene, scenes.length ? '自动 · 第一个场景卡' : '没有可用的场景卡')}</select></div>
       </div>
       <div class="meta" style="margin:-2px 0 8px">这两张决定首帧长什么样，和上方勾选的参考图无关。角色放到场景里，人物用 beside 位置、场景钉构图。</div>`
     })()}
-    ${(S.data.scenes || []).some((x) => x && x.ref) ? '' : field('场景（文字）', img.scene, null, { role: 'image.scene' })}
-    ${(S.data.characters || []).some((x) => x && x.ref) ? '' : field('主体（文字）', img.subject, null, { role: 'image.subject' })}
+    ${(S.data.scenes || []).some((x) => x && x.ref) ? '' : field('场景 · 文字', img.scene, null, { role: 'image.scene' })}
+    ${(S.data.characters || []).some((x) => x && x.ref) ? '' : field('主体 · 文字', img.subject, null, { role: 'image.subject' })}
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
-      <span>动作（这一格在发生什么）</span>
+      <span>动作 · 这一格在发生什么</span>
       </div>
       <textarea data-role="image.action">${esc(img.action || '')}</textarea></div>
     ${kfSlots.length ? `<div class="chips" style="margin:-4px 0 8px">${
       kfSlots.map((r) => `<button class="chip ins" data-insert="@${r.i}" title="把这张图的指代插到动作里">@${r.i} ${esc(r.name)}</button>`).join('')
     }</div>
-    <div class="meta" style="margin:-4px 0 8px">首帧只用这两张：@1=角色 @2=场景（写 @1 / @2，出图时会换成对应的指代）</div>` : ''}
-    ${field('景别补充（手写，可空）', img.shot, null, { role: 'image.shot' })}
-    ${field('光补充（手写，可空）', img.light, null, { role: 'image.light' })}
-    <div class="field" style="margin-top:8px"><label>出图种子（留空 = 每次都不一样）</label>
+    <div class="meta" style="margin:-4px 0 8px">首帧只用这两张：@1=角色 @2=场景 · 写 @1 / @2，出图时会换成对应的指代</div>` : ''}
+    ${field('景别补充 · 手写，可空', img.shot, null, { role: 'image.shot' })}
+    ${field('光补充 · 手写，可空', img.light, null, { role: 'image.light' })}
+    <div class="field" style="margin-top:8px"><label>出图种子 · 留空 = 每次都不一样</label>
       <div style="display:flex;gap:6px;align-items:center">
         <input id="kfSeed" type="text" style="flex:1" placeholder="留空 = 每次都不一样"
                value="${esc(String((s.state || {}).kf_seed || ''))}">
         <button type="button" class="ghost" id="kfSeedRand" style="padding:1px 9px;font-size:11px;flex:none">随机一次</button>
       </div>
-      <div class="meta">想复现同一张图，就填上次那个号码（出完会自动记在这里）。</div></div>
+      <div class="meta">想复现同一张图，就填上次那个号码 · 出完会自动记在这里。</div></div>
     <div style="margin:8px 0 6px"><button id="btnFrame" style="width:100%">出首帧</button></div>
     </div>
     <div style="border:1px solid var(--line);border-left:3px solid #3ecf8e;border-radius:6px;padding:8px 10px 2px;margin:10px 0 0;background:var(--panel2)">
@@ -1693,15 +1729,15 @@ function shotPanel(s) {
         return '<div class="meta" style="margin:0 0 8px">还没有首帧：先在上面「出首帧」，或者用「上传首帧」放一张外部图。</div>'
       }
       const stamp = String(st.kf_at || '').slice(5, 16)
-      return `<div class="field" id="kfPreviewBox" style="margin:0 0 8px"><label>当前首帧${st.confirmed_kf ? '（已确认）' : '（未确认）'}</label>
+      return `<div class="field" id="kfPreviewBox" style="margin:0 0 8px"><label>当前首帧${st.confirmed_kf ? ' · 已确认' : ' · 未确认'}</label>
         <img src="${fpathLive(kf)}" alt="当前首帧"
              style="display:block;max-width:100%;max-height:220px;width:auto;margin:4px auto;border-radius:6px;border:1px solid var(--line)">
         <div class="meta" style="word-break:break-all">${esc(shortPath(kf))}${stamp ? ' · ' + esc(stamp) : ''}</div>
       </div>`
     })()}
-    <div class="field"><label>首帧提示词（这一帧之后怎么演）</label>
+    <div class="field"><label>首帧提示词 · 这一帧之后怎么演</label>
       <textarea data-role="video.fl2v_text" style="min-height:170px">${esc(vid.fl2v_text || '')}</textarea></div>
-    <div class="field"><label>哪些东西不能变（可空，全剧通用）${helpIcon('project.retention')}</label>
+    <div class="field"><label>哪些东西不能变 · 可空，全剧通用${helpIcon('project.retention')}</label>
       <textarea data-role="project.retention" style="min-height:52px">${esc((S.data.project || {}).retention || '')}</textarea>
       <div class="meta">写一次，所有镜头都带上；填了会接在上面的提示词末尾。</div>
       <div class="meta" style="color:#8fa3b8">例：她那双球鞋全剧都是黑色；眼镜不能摘</div></div>
@@ -1711,10 +1747,10 @@ function shotPanel(s) {
     </div>` : `<details id="rawBox" ${S.rawOpen === false ? '' : 'open'} style="margin:0 0 12px;border:1px solid #4a4433;border-left:4px solid #e8b84b;border-radius:6px;padding:10px 12px;background:#221f18">
       <summary style="cursor:pointer;color:#e8b84b;font-size:13px;font-weight:600;line-height:1.5">整段写 —— 直接写一整套提示词</summary>
       <div class="meta" style="margin:6px 0 0;color:#c9b98a">填在这里，下面①②③④⑤⑥就全部作废，一个字都不用管。</div>
-      <div class="field" style="margin-top:8px"><label>整段提示词（原样发给模型）</label>
+      <div class="field" style="margin-top:8px"><label>整段提示词 · 原样发给模型</label>
         <textarea data-role="video.raw_prompt" placeholder="${esc(RAW_PROMPT_PLACEHOLDER)}">${esc(vid.raw_prompt || '')}</textarea>
         ${tokChips('video.raw_prompt')}
-        <div class="meta">写法见 <a href="/doc/help#2-2-多参考图-ref2va-六段式" target="_blank" style="color:var(--accent)">帮助文档 · 2.2 多参考图</a>（六项怎么写、整段怎么用）</div></div>
+        <div class="meta">写法见 <a href="/doc/help#2-2-多参考图-ref2va-六段式" target="_blank" style="color:var(--accent)">帮助文档 · 2.2 多参考图</a>六项怎么写、整段怎么用</div></div>
     </details>
     <details id="segBox" ${S.segOpen ? 'open' : ''} style="margin:0 0 12px;border:1px solid var(--line);border-left:4px solid #4a6d8c;border-radius:6px;padding:10px 12px;background:var(--panel2)">
       <summary style="cursor:pointer;color:#9fc4e0;font-size:13px;font-weight:600;line-height:1.5">分段写 —— 一项一项填，下面六项</summary>
@@ -1732,28 +1768,28 @@ function shotPanel(s) {
       <div class="meta">写因果：谁先动手、接触点在哪、东西最后落在哪</div>
       <div class="meta" style="color:#8fa3b8">例：角色1把扳手搁在管子上走向角色2，角色2把检查板递过去，两人低头一起看</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
-      <span>③ 哪些东西不能变（可空）${helpIcon('video.retention')}</span>
+      <span>③ 哪些东西不能变 · 可空${helpIcon('video.retention')}</span>
       </div>
       <textarea data-role="video.retention">${esc(vid.retention || '')}</textarea>
-      <div class="meta">每张参考图一行已由后端自动生成（与参考图一致），这里只补额外的</div>
+      <div class="meta">每张参考图一行已由后端自动生成 · 与参考图一致，这里只补额外的</div>
       <div class="meta" style="color:#8fa3b8">例：扳手必须一直是银色那把；角色2的安全帽不能摘</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>④ 一个动作一行${helpIcon('beats')}</span>
       </div>
       <textarea data-role="beats">${esc((s.beats || []).join('\n'))}</textarea>
       <div class="meta">这些行会按顺序拼进视频提示词</div>
-      <div class="meta" style="color:#8fa3b8">例（一行一拍，带先后词）：<br>角色1把扳手搁在铁管上，松了手<br>角色1往前迈两步，走近角色2<br>角色2递过检查板，两人一起低头看</div></div>
+      <div class="meta" style="color:#8fa3b8">例 · 一行一拍，带先后词：<br>角色1把扳手搁在铁管上，松了手<br>角色1往前迈两步，走近角色2<br>角色2递过检查板，两人一起低头看</div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
-      <span>⑤ 环境音（脚步声、球声）${helpIcon('video.soundscape')}</span>
+      <span>⑤ 环境音 · 脚步声、球声${helpIcon('video.soundscape')}</span>
       </div>
       <textarea data-role="video.soundscape">${esc(vid.soundscape || vid.audio || '')}</textarea>
       <div class="meta" style="color:#8fa3b8">例：滴水声、雨点打在铁皮上、靴子踩过湿钢格栅、两人的呼吸</div></div>
     <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">
-      <span>⑥ 配乐（可空）</span></label>
+      <span>⑥ 配乐 · 可空</span></label>
       <input type="text" data-role="video.music" value="${esc(vid.music || '')}"></div>
-    <div class="meta" style="margin-top:-4px;color:#8fa3b8">例：低频电子脉冲，慢速，结尾骤然停（留空输出 N/A）</div>
+    <div class="meta" style="margin-top:-4px;color:#8fa3b8">例：低频电子脉冲，慢速，结尾骤然停 · 留空输出 N/A</div>
     </details>`}
-    ${videoTab === 'fl2v' ? '' : `<button type="button" class="ghost" id="btnAutoSix" style="width:100%;margin:4px 0 8px">自动填好上面六项（再手动改）</button>
+    ${videoTab === 'fl2v' ? '' : `<button type="button" class="ghost" id="btnAutoSix" style="width:100%;margin:4px 0 8px">自动填好上面六项 · 再手动改</button>
     ${videoTailHtml}`}
     <div class="note">「用参考图出片」：直接拿角色图 + 场景图 + 你写的文字去生成，不需要首帧。<br>
       「用首帧出片」：先在上面出好一张首帧图，再让它往下演——镜头会真的动起来。</div>`
@@ -1864,7 +1900,7 @@ function shotPanel(s) {
       })
       S.data.project[key] = value
       setGenStatus(key === 'sage'
-        ? (value === 'disabled' ? '提速已关（会慢一倍）' : `提速已开（${value}）`)
+        ? (value === 'disabled' ? '提速已关 · 会慢一倍' : `提速已开 · ${value}`)
         : key === 'grade'
           ? (value ? '电影感调色已开：出片后自动压暗地面' : '电影感调色已关')
           : '全剧保留项已保存，所有镜头都会带上')
@@ -1908,7 +1944,7 @@ function shotPanel(s) {
     if (opts.length && !opts.includes(cur)) {
       const near = opts.reduce((a, b) => (Math.abs(b - cur) < Math.abs(a - cur) ? b : a), opts[0])
       panel.seconds = near
-      note = `；时长从 ${cur}s 调到 ${near}s（新引擎只支持 ${opts.join('/')}）`
+      note = `；时长从 ${cur}s 调到 ${near}s · 新引擎只支持 ${opts.join('/')}`
     }
     await api(`/api/shot/${S.ep}/${s.id}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -1994,7 +2030,7 @@ function shotPanel(s) {
           body: JSON.stringify({ path: p }),
         })
         toast(r.removed && r.removed.length
-          ? `已删除（${r.removed.join('/')}）`
+          ? `已删除 · ${r.removed.join('/')}`
           : (r.note || '已从成片列表移除'))
         await load()
         S.sel.clear(); S.sel.add('shot:' + s.id); refreshSel()
@@ -2108,7 +2144,7 @@ function shotPanel(s) {
         if (sum > 9) {
           box.checked = false
           showModal('参考图超上限',
-            `这一镜的参考图加起来会到 ${sum} 张，最多只认 9 张（多角度 / 表情 / 服装图都算在内）。\n\n先把某个角色的辅助图收一收，或者少挂一张卡。`)
+            `这一镜的参考图加起来会到 ${sum} 张，最多只认 9 张 · 多角度 / 表情 / 服装图都算在内。\n\n先把某个角色的辅助图收一收，或者少挂一张卡。`)
           return
         }
       }
@@ -2173,7 +2209,7 @@ function shotPanel(s) {
       vid.seed = n
       const el = insp.querySelector('[data-role="video.seed"]')
       if (el) el.value = String(n)
-      setGenStatus(`新种子 ${n}（下次出片生效）`)
+      setGenStatus(`新种子 ${n} · 下次出片生效`)
     } catch (e) {
       setGenStatus('✗ 换种子失败：' + String(e.message).slice(0, 120))
     }
@@ -2247,16 +2283,16 @@ function shotPanel(s) {
         body: JSON.stringify({ mode }),
       })
     } catch (e) { showModal('提示词生成失败', String(e.message)); return }
-    const eng = mode === 'fl2v' ? 'MiniMax H3 · FL2VA（首帧）' : 'MiniMax H3 · Ref2VA（参考图）'
+    const eng = mode === 'fl2v' ? 'MiniMax H3 · FL2VA · 首帧' : 'MiniMax H3 · Ref2VA · 参考图'
     const rawUsed = String((vid || {}).raw_prompt || '').trim()
     const ok = await askConfirm(
       `出视频确认 · ${s.id}`,
       `引擎：${eng}` +
-      (rawUsed ? '（提示词来源：整段覆盖，原样发送）' : '（提示词来源：上面六段自动拼装）') + '\n\n' +
-      `提示词全文（${built.video.length} 字符）：\n${'─'.repeat(40)}\n${built.video}\n${'─'.repeat(40)}\n` +
-      `sha256[:16] = ${built.sent_sha}　（同一串会打进 ComfyUI 的 prompt 字段）\n\n` +
+      (rawUsed ? ' · 提示词来源：整段覆盖，原样发送' : ' · 提示词来源：上面六段自动拼装') + '\n\n' +
+      `提示词全文 · ${built.video.length} 字符：\n${'─'.repeat(40)}\n${built.video}\n${'─'.repeat(40)}\n` +
+      `sha256[:16] = ${built.sent_sha}　 · 同一串会打进 ComfyUI 的 prompt 字段\n\n` +
       (built.problems && built.problems.length ? `自检提醒：\n- ${built.problems.join('\n- ')}\n\n` : '') +
-      '时长用下面那个下拉选：选完就按这个帧数生成（会同时改工作流里的 length）。',
+      '时长用下面那个下拉选：选完就按这个帧数生成 · 会同时改工作流里的 length。',
       '开始生成',
       { seconds: ((vid || {}).chosen_seconds || s.seconds || 5) })
     if (!ok) return
@@ -2377,7 +2413,7 @@ const SHEET_GROUPS = {
   // 2026-11-06 用户定：姿势板 / 表情 / 服装细节 / 道具 这四块不再用，
   // 角色参考图统一走「生成拼接参考图」那一个按钮（4 视角 + 4 姿势 + 服装条一张图）。
   char: [
-    ['turnaround', '参考图（主参考 / 拼接图）'],
+    ['turnaround', '参考图 · 主参考 / 拼接图'],
   ],
   scene: [
     ['plate', '空镜 / 去人'],
@@ -2426,7 +2462,7 @@ function sheetBlock(owner, group, label, kind) {
         ${canGroup && qwenEditReady() ? `<button data-act="gengroup" data-g="${group}">生成</button>` : ''}
         <button data-act="add" data-g="${group}">上传</button>
       </span></div>
-    <div class="sheet-grid">${grid || '<span class="meta">（空）</span>'}</div>
+    <div class="sheet-grid">${grid || '<span class="meta">空</span>'}</div>
   </div>`
 }
 
@@ -2530,7 +2566,7 @@ async function pollJob(jobId, label) {
     }
     const secs = Math.round((Date.now() - t0) / 1000)
     if (j.status === 'done') {
-      toast(`${label}完成（${secs}s）`)
+      toast(`${label}完成 · ${secs}s`)
       await load()
       return j.result
     }
@@ -2555,7 +2591,7 @@ async function pollVideo(jobId) {
     }
     const secs = Math.round((Date.now() - t0) / 1000)
     if (j.status === 'done') {
-      setGenStatus(`✓ 视频完成：${(j.result && j.result.path || '').split(/[\\/]/).pop()}（${secs}s）`)
+      setGenStatus(`✓ 视频完成：${(j.result && j.result.path || '').split(/[\\/]/).pop()} · ${secs}s`)
       await load()
       return
     }
@@ -2565,7 +2601,7 @@ async function pollVideo(jobId) {
       showModal('出视频失败 · ' + j.engine, msg)   // 只写一行小字用户根本看不见
       return
     }
-    setGenStatus(`生成中… ${secs}s（${j.engine}${j.progress ? ' · ' + j.progress : ''}）`)
+    setGenStatus(`生成中… ${secs}s · ${j.engine}${j.progress ? ' · ' + j.progress : ''}`)
   }
 }
 
@@ -2583,9 +2619,9 @@ function genBlock(o) {
     <div class="sheet-head"><span>造一张空镜</span><button class="primary" data-act="plate">生成空镜</button></div>
     <div class="row">${selectGen('时间', 'time', gen.time)}${selectGen('天气', 'weather', gen.weather)}</div>
     <div class="row">${selectGen('光', 'light', gen.light)}${selectGen('色调', 'tone', gen.tone)}</div>
-    ${field('补充（中文即可，可空，会自动翻英文）', gen.note, null, { role: 'gen.note' })}
+    ${field('补充 · 中文即可，可空，会自动翻英文', gen.note, null, { role: 'gen.note' })}
     ${o.ref && qwenEditReady() ? '<button class="ghost" data-act="clean" style="width:100%;margin-top:2px">把主参考里的人去掉</button>' : ''}
-    <div class="meta">场景内容以顶部「空间」为准（中文即可），这里只补时间/天气/光/色调。</div>
+    <div class="meta">场景内容以顶部「空间」为准 · 中文即可，这里只补时间/天气/光/色调。</div>
     <div class="meta">空镜不含人。参考图里一旦有人影，出图会把它当场景元素搬进画面。</div>
   </div>`
 }
@@ -2602,7 +2638,7 @@ function entityPanel(kind, o, fieldDefs, note) {
     ${kind === 'char' ? `<div class="field"><label>生成这张参考图用的画风</label>
       <select data-entity-pick="style">
         ${(S.styles || []).map((st) => `<option value="${st.id}"${(o.style || '') === st.id ? ' selected' : ''}>${esc(st.zh)}</option>`).join('')}
-        <option value=""${!o.style ? ' selected' : ''}>（没记录）</option>
+        <option value=""${!o.style ? ' selected' : ''}>没记录</option>
       </select>
       <div class="meta">只记录这张图当初用的画风，改它不会改变已经出好的图。</div></div>
     <div class="field"><label>生成这张参考图用的种子</label>
@@ -2615,12 +2651,12 @@ function entityPanel(kind, o, fieldDefs, note) {
       <div class="sheet-head"><span>主参考 <b>${o.ref ? '已设' : '未设'}</b></span>
         <button class="primary" data-act="addref">上传并设为主参考</button></div>
       ${kind === 'char'
-        ? `<button class="ghost" data-act="textref" style="width:100%;margin-top:6px">用文字生成主参考图（填了外观/服装才能用）</button>
+        ? `<button class="ghost" data-act="textref" style="width:100%;margin-top:6px">用文字生成主参考图 · 填了外观/服装才能用</button>
            <div class="row" style="margin-top:6px;gap:6px">
-             <input type="text" id="jobIdBox" placeholder="ComfyUI 任务 ID（粘进来即可）" style="flex:1">
+             <input type="text" id="jobIdBox" placeholder="ComfyUI 任务 ID · 粘进来即可" style="flex:1">
              <button class="ghost" data-act="importjob">导入人设/种子</button>
            </div>
-           <button class="primary" data-act="refsheet" style="width:100%;margin-top:6px">生成拼接参考图（4 视角+4 姿势+服装 · 只用文字人设+种子）</button>`
+           <button class="primary" data-act="refsheet" style="width:100%;margin-top:6px">生成拼接参考图 · 4 视角+4 姿势+服装 · 只用文字人设+种子</button>`
         : ''}
       <div class="meta" style="word-break:break-all">${o.ref ? esc(shortPath(o.ref)) : '生成前必须先设一张主参考'}</div>
     </div>
@@ -2723,7 +2759,7 @@ function entityPanel(kind, o, fieldDefs, note) {
           }
           await load()
           S.sel.clear(); S.sel.add('scene:' + o.id); refreshSel()
-          setGenStatus(`完成：${shortPath(r.path)}${r.set_as_ref ? '（已设为主参考）' : ''}`)
+          setGenStatus(`完成：${shortPath(r.path)}${r.set_as_ref ? ' · 已设为主参考' : ''}`)
         } catch (e) {
           setGenStatus(`✗ 失败：${String(e.message).slice(0, 160)}`)
         } finally {
@@ -2763,7 +2799,7 @@ function entityPanel(kind, o, fieldDefs, note) {
         // 画风也从下拉现读：别指望 onchange 一定先于这次点击落盘
         const styleSel2 = insp.querySelector('[data-entity-pick="style"]')
         const style = styleSel2 ? styleSel2.value : ''
-        setGenStatus(seed ? `文字生主参考图（种子 ${seed}）` : '文字生主参考图（种子随机）')
+        setGenStatus(seed ? `文字生主参考图 · 种子 ${seed}` : '文字生主参考图 · 种子随机')
         try {
           const r = await api(`/api/character/${S.ep}/${o.id}/textref`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2956,15 +2992,15 @@ function charPanel(c) {
     .map((x) => String(x || '').trim()).filter(Boolean).join('\n')
   entityPanel('char', { ...c, look: merged }, [
     ['名字', 'name'],
-    ['人物长什么样（外观 · 服装 · 道具，写中文就行）', 'look', true],
+    ['人物长什么样 · 外观 · 服装 · 道具，写中文就行', 'look', true],
   ])
 }
 
 function scenePanel(s) {
   entityPanel('scene', s, [
     ['名字', 'name'],
-    ['空间（中文即可，自动翻英文）', 'look', true],
-    ['光（英文）', 'light'],
+    ['空间 · 中文即可，自动翻英文', 'look', true],
+    ['光 · 英文', 'light'],
   ], '同一集里场景的光向要一致；四向图用来对位，不直接进提示词。')
 }
 
@@ -2997,6 +3033,36 @@ function showModal(title, body, foot) {
 }
 $('modalClose').onclick = () => $('modal').classList.add('hidden')
 $('modal').onclick = (e) => { if (e.target.id === 'modal') $('modal').classList.add('hidden') }
+
+// ---------------------------------------------------------------- 视频播放器
+// 卡片里的预览是静音的自动循环，听声音得单独开一个播放器。
+function openPlayer(path, label) {
+  const m = $('playModal')
+  const v = $('playVideo')
+  if (!m || !v || !path) return
+  $('playTitle').textContent = label || '播放'
+  $('playMeta').textContent = path
+  const a = $('playOpen')
+  if (a) { a.href = fpath(path); a.style.display = '' }
+  v.src = fpath(path)
+  m.classList.remove('hidden')
+  v.play().catch(() => {})
+}
+function closePlayer() {
+  const m = $('playModal')
+  const v = $('playVideo')
+  if (v) { v.pause(); v.removeAttribute('src'); v.load() }
+  if (m) m.classList.add('hidden')
+}
+const playCloseBtn = $('playClose')
+if (playCloseBtn) playCloseBtn.onclick = closePlayer
+const playModalEl = $('playModal')
+if (playModalEl) playModalEl.onclick = (e) => { if (e.target.id === 'playModal') closePlayer() }
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return
+  const m = $('playModal')
+  if (m && !m.classList.contains('hidden')) closePlayer()
+})
 
 // 可滚动的确认框：原生长 confirm() 会把长提示词截断、还没法滚动，
 // 用户看到的就是"这不是我粘的东西"（2026-11-04 实际踩到）。返回 Promise<boolean>。
@@ -3091,7 +3157,7 @@ async function openFrameGen(ep, sid) {
     })
     const txt = String((prev && prev.image) || '')
     $('askBody').textContent =
-      `图片提示词（${txt.length} 字符）：\n${'─'.repeat(40)}\n${txt}\n${'─'.repeat(40)}\n\n` +
+      `图片提示词 · ${txt.length} 字符：\n${'─'.repeat(40)}\n${txt}\n${'─'.repeat(40)}\n\n` +
       '这段只进「生成首帧图」，不影响出片。\n' +
       '种子在右侧面板「出图种子」框里改，留空 = 每次都不一样。'
     $('askExtra').style.display = 'flex'
@@ -3179,7 +3245,7 @@ async function openFrameGen(ep, sid) {
 // 弹窗一次给全：名字 + 提示词 + 画风。点「生成」= 建卡 + 生成图 + 直接把这张图设为主参考；
 // 点「跳过」= 只建空卡（之后可以在卡面板里上传参考图或文字生成）。
 let genKind = 'character'        // 卡片类型：character / scene / prop
-let genCardId = ''               // 已建好的卡 id（「再来一张」复用同一张卡）
+let genCardId = ''               // 已建好的卡 id · 「再来一张」复用同一张卡
 let genLast = null
 const GEN_ENDPOINT = { character: 'character', scene: 'background', prop: 'prop' }
 const GEN_STYLE_DEFAULT = { character: 'semireal', scene: 'photoreal', prop: 'semireal' }
@@ -3189,24 +3255,24 @@ const GEN_LABEL = { character: '角色', scene: '场景', prop: '道具' }
 const GEN_TEXT = {
   character: {
     namePh: '例：林小满',
-    label: '人物长什么样（中文即可，越具体越好）',
+    label: '人物长什么样 · 中文即可，越具体越好',
     ph: '例：二十岁出头的年轻女子，黑长发，酒红织金齐胸长裙，金色发簪，赤足',
     note: '只写人和穿着。全身、纯色背景、正面站姿这些模型已经按角色卡拼好，不用重复写。',
   },
   scene: {
     namePh: '例：废旧健身房',
-    label: '这个地方长什么样（不写人）',
+    label: '这个地方长什么样 · 不写人',
     ph: '例：废旧健身房，锈蚀钢管沿两侧墙走，钢格栅走道，顶上一盏灯亮一盏灭，地胶磨得发白',
     note: '写空间、材质、陈设和光。不要写人，画面里不出现人。',
   },
   prop: {
     namePh: '例：银色活动扳手',
-    label: '这件东西长什么样（只写这一件）',
+    label: '这件东西长什么样 · 只写这一件',
     ph: '例：一把银色活动扳手，钢制，手柄缠黑色胶带，表面有使用划痕',
     note: '只写这一件道具的材质和尺寸。不要手、不要人。',
   },
 }
-const genStylePref = {}          // 每种素材上次选的画风，本页内记住（不写数据）
+const genStylePref = {}          // 每种素材上次选的画风，本页内记住 · 不写数据
 
 // 角色图是纯灰底的全身像，用不上「CG 人物 + 实拍背景」这类带场景的画风，
 // 选了只会让模型去编一个背景。这里只在「新建角色」弹窗里过滤掉，别处不动。
@@ -3247,7 +3313,7 @@ function openCreate(kind) {
   $('genName').value = ''
   $('genText').value = ''
   $('genSeed').value = ''
-  $('genSeedNote').textContent = '留空：每次点生成都换新种子；填数字：固定用这个种子（同提示词能复现同一张）。'
+  $('genSeedNote').textContent = '留空：每次点生成都换新种子；填数字：固定用这个种子 · 同提示词能复现同一张。'
   $('genStatus').textContent = ''
   $('genPreview').style.display = 'none'
   $('genConfirm').disabled = true
@@ -3309,8 +3375,8 @@ async function generateForCard(mode = 'single') {
   $('genSkip').disabled = true
   $('genConfirm').disabled = true
   $('genStatus').textContent = mode === 'sheet'
-    ? '已提交：四视角图（慢），一张出四个角度，正在生成…'
-    : '已提交：单图（快），正在生成…'
+    ? '已提交：四视角图 · 慢，一张出四个角度，正在生成…'
+    : '已提交：单图 · 快，正在生成…'
   try {
     const g = await api('/api/gen/' + GEN_ENDPOINT[genKind], {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3322,8 +3388,8 @@ async function generateForCard(mode = 'single') {
     $('genImg').src = g.url + '&t=' + Date.now()
     $('genPreview').style.display = 'block'
     $('genPath').textContent = '路径：' + g.path
-    $('genStatus').textContent = `已生成${mode === 'sheet' ? '（四视角图）' : '（单图）'} · 用时 ${secs} 秒 · 画风 ${g.style_zh || g.style} · 种子 ${g.seed} —— 满意就点下面「确认」`
-    $('genSeedNote').textContent = `上一次用的种子：${g.seed}（填回上面的框就能复现）`
+    $('genStatus').textContent = `已生成${mode === 'sheet' ? ' · 四视角图' : ' · 单图'} · 用时 ${secs} 秒 · 画风 ${g.style_zh || g.style} · 种子 ${g.seed} —— 满意就点下面「确认」`
+    $('genSeedNote').textContent = `上一次用的种子：${g.seed} · 填回上面的框就能复现`
     $('genConfirm').disabled = false
   } catch (e) {
     $('genStatus').textContent = '✗ ' + String(e.message).slice(0, 200)
@@ -3356,7 +3422,7 @@ async function confirmCard() {
     await load()
     renderAssets()
     if (genKind !== 'prop') { S.sel.clear(); S.sel.add(genKind + ':' + a.id); refreshSel() }
-    $('genStatus').textContent = `已设为主参考：卡 ${a.id}${a.updated ? '（更新了原卡）' : ''}`
+    $('genStatus').textContent = `已设为主参考：卡 ${a.id}${a.updated ? ' · 更新了原卡' : ''}`
     toast('已设为主参考：' + (name || a.id))
     // 这张已经选定了，弹窗里再「重 roll / 再来一张」没有意义：直接关掉，回画布看卡。
     $('genModal').classList.add('hidden')
@@ -3422,7 +3488,7 @@ function renderEnvReport(r) {
   const tag = srcTag ? ` <span style="opacity:.6">[${esc(srcTag)}]</span>` : ''
   const parts = []
   if (r.build) {
-    parts.push(row('画布版本', (r.build.commit || '非 git 安装') + (r.build.built ? '（' + r.build.built + ' 更新）' : ''), '', true))
+    parts.push(row('画布版本', (r.build.commit || '非 git 安装') + (r.build.built ? ' · ' + r.build.built + ' 更新' : ''), '', true))
   }
   if (r.root) {
     parts.push(`<div style="margin:2px 0">✔ <b>目录</b>${tag} ${esc(r.root)}`
@@ -3435,8 +3501,8 @@ function renderEnvReport(r) {
   if (r.vram && r.vram.total_gb) {
     const low = r.vram.total_gb < 12
     parts.push(`<div style="margin:2px 0">${low ? '⚠' : '✔'} <b>显存</b> ${r.vram.total_gb} GB`
-      + `（空闲 ${r.vram.free_gb} GB）`
-      + (low ? ' —— 偏低，H3 出片很可能 OOM：给 ComfyUI 加 <code>--lowvram</code>，详见 README「显存不够（OOM）」' : '')
+      + `空闲 ${r.vram.free_gb} GB`
+      + (low ? ' —— 偏低，H3 出片很可能 OOM：给 ComfyUI 加 <code>--lowvram</code>，详见 README「显存不够 · OOM」' : '')
       + '</div>')
   }
   if (r.root) {
@@ -3459,28 +3525,28 @@ function renderEnvReport(r) {
     return t.join(' · ')
   }
   if (r.ram && r.ram.total_gb) {
-    parts.push(`<div style="margin:2px 0">✔ <b>内存</b> ${r.ram.total_gb} GB（可用 ${r.ram.free_gb} GB）</div>`)
+    parts.push(`<div style="margin:2px 0">✔ <b>内存</b> ${r.ram.total_gb} GB · 可用 ${r.ram.free_gb} GB</div>`)
   }
   if (r.vram && r.vram.total_gb && r.vram.total_gb < 12) {
     const _ram = (r.ram || {}).total_gb || 0
     if (_ram >= 48) {
       parts.push(`<div style="margin:2px 0 2px 14px">→ 显存不够、但内存有 ${_ram} GB：给 ComfyUI 加 <code>--lowvram</code> 能跑，一条 5 秒片通常几十分钟以上</div>`)
     } else {
-      parts.push(`<div style="margin:2px 0 2px 14px;color:#e0a33a">→ 显存 ${r.vram.total_gb} GB：别用标准档硬跑，往下看「8 GB 显存方案」（W4A8 主模型 + 4B 编码器 + ClipProj，社区实测 8GB+16GB 内存能跑）</div>`)
+      parts.push(`<div style="margin:2px 0 2px 14px;color:#e0a33a">→ 显存 ${r.vram.total_gb} GB：别用标准档硬跑，往下看「8 GB 显存方案」 · W4A8 主模型 + 4B 编码器 + ClipProj，社区实测 8GB+16GB 内存能跑</div>`)
     }
   }
   if (r.lowvram && r.lowvram.length) {
     const lv = r.lowvram_note || {}
     parts.push('<hr style="border:none;border-top:1px dashed #2a3542;margin:10px 0 6px">')
-    parts.push('<div style="margin:2px 0"><b>8 GB 显存方案（社区实测）</b>'
-      + ' <span style="opacity:.7">（和标准档互不影响）</span></div>')
+    parts.push('<div style="margin:2px 0"><b>8 GB 显存方案 · 社区实测</b>'
+      + ' <span style="opacity:.7">和标准档互不影响</span></div>')
     parts.push('<div style="margin:2px 0 2px 14px;opacity:.85">实测机器：' + esc(lv.tested || '') + ' · '
       + '<a href="' + esc(lv.repo || '') + '" target="_blank" rel="noopener">来源仓库</a></div>')
     parts.push('<div style="margin:2px 0 2px 14px">'
       + (r.clipproj_ok
-        ? '✔ 节点 ComfyUI-ClipProj 已装（ClipProjApply 可用）'
+        ? '✔ 节点 ComfyUI-ClipProj 已装 · ClipProjApply 可用'
         : '✘ 节点 ComfyUI-ClipProj 没装 —— <code>git clone ' + esc(lv.clip_node || '') + '</code>'
-          + '（放进 ComfyUI\\custom_nodes\\，需要 ≥0.1.13）')
+          + '放进 ComfyUI\\custom_nodes\\，需要 ≥0.1.13')
       + '</div>')
     parts.push('<div style="margin-left:14px">' + r.lowvram.map((g) => {
       const links = hfLinks(g)
@@ -3492,7 +3558,7 @@ function renderEnvReport(r) {
     parts.push('<div style="margin-left:14px;opacity:.75">'
       + '启动参数：<code>' + esc(lv.flags || '') + '</code><br>'
       + '推荐参数：' + esc(lv.params || '') + (lv.runtime ? '；实测 ' + esc(lv.runtime) : '') + '<br>'
-      + '画布里直接用：右侧「出片模型档位」选「低显存（W4A8 + 4B 编码器）」，尺寸会自动切到 608×352 / 480×864' + '</div>')
+      + '画布里直接用：右侧「出片模型档位」选「低显存 · W4A8 + 4B 编码器」，尺寸会自动切到 608×352 / 480×864' + '</div>')
   }
   if (r.nodes_checked === false) {
     parts.push(`<div style="margin:2px 0;opacity:.75">? <b>节点</b> ComfyUI 没开，问不到 —— 启动后再点一次体检</div>`)
@@ -3506,11 +3572,11 @@ function renderEnvReport(r) {
         let hint = ''
         if (n.dir_ok) {
           hint = `<br><span style="opacity:.85">文件夹已经在 ComfyUI\\custom_nodes\\${esc(n.folder)}，`
-            + '但 ComfyUI 启动时没加载成功 —— 去看启动日志里的 import 报错（一般是缺依赖），不用重装。</span>'
+            + '但 ComfyUI 启动时没加载成功 —— 去看启动日志里的 import 报错 · 一般是缺依赖，不用重装。</span>'
         } else if (n.git) {
-          hint = `<br><span style="opacity:.85">装：<code>git clone ${esc(n.git)}</code>（放进 ComfyUI\\custom_nodes\\）</span>`
+          hint = `<br><span style="opacity:.85">装：<code>git clone ${esc(n.git)}</code>放进 ComfyUI\\custom_nodes\\</span>`
         }
-        return `<div style="margin:4px 0">· ${esc(n.name)} ${n.required ? '<b>（必需）</b>' : '（可选）'} → ${esc(n.pkg)}${hint}</div>`
+        return `<div style="margin:4px 0">· ${esc(n.name)} ${n.required ? '<b>必需</b>' : ' · 可选'} → ${esc(n.pkg)}${hint}</div>`
       }).join('') + '</div>')
     }
   }
@@ -3518,17 +3584,17 @@ function renderEnvReport(r) {
     if (r.sage.dep === true) {
       parts.push(row('SageAttention 加速', '开着：出片用 sage 注意力，比 SDPA 快约一半', '', true))
     } else if (r.sage.dep === false) {
-      parts.push('<div style="margin:2px 0">✘ <b>SageAttention 加速</b> 这次没开，出片走 SDPA（装上能快约一半）'
+      parts.push('<div style="margin:2px 0">✘ <b>SageAttention 加速</b> 这次没开，出片走 SDPA · 装上能快约一半'
         + ' <button class="ghost" id="envInstallSage" style="margin-left:6px">安装 / 重装</button>'
         + (r.sage.python ? '<br><span style="opacity:.7">这次查的解释器：' + esc(r.sage.python) + '</span>' : '')
         + (r.sage.error ? '<br><span style="opacity:.75;word-break:break-all">报错：' + esc(r.sage.error) + '</span>' : '')
         + (r.sage.error && /no module named 'triton'/i.test(r.sage.error)
           ? '<br><span style="opacity:.75">还要装 triton：Windows 上装 <code>pip install triton-windows</code>'
-            + '（不是 triton），装完再点「安装 / 重装」</span>'
+            + ' · 不是 triton，装完再点「安装 / 重装」</span>'
           : '')
         + '</div>')
     } else {
-      parts.push('<div style="margin:2px 0;opacity:.75">? <b>SageAttention 加速</b> 这次跳过检查，出片走 SDPA（ComfyUI 自带的，照常出片）'
+      parts.push('<div style="margin:2px 0;opacity:.75">? <b>SageAttention 加速</b> 这次跳过检查，出片走 SDPA · ComfyUI 自带的，照常出片'
         + (r.sage.python ? '<br><span style="opacity:.7">解释器：' + esc(r.sage.python) + '</span>' : '')
         + (r.sage.error ? '<br><span style="opacity:.7">检查报错：' + esc(r.sage.error) + '</span>' : '')
         + '</div>')
@@ -3543,7 +3609,7 @@ function renderEnvReport(r) {
   const sagBtn = $('envInstallSage')
   if (sagBtn) sagBtn.onclick = async () => {
     sagBtn.disabled = true
-    $('envStatus').textContent = '正在用 ComfyUI 的 pip 装 sageattention（几分钟）…'
+    $('envStatus').textContent = '正在用 ComfyUI 的 pip 装 sageattention · 几分钟…'
     try {
       const x = await api('/api/env/install/sage', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
@@ -3569,7 +3635,7 @@ async function openSettings() {
   $('setBase').value = s.base_url || ''
   $('setModel').value = s.model || ''
   $('setKey').value = ''
-  $('setKey').placeholder = s.has_key ? `已保存（${s.key_hint}），留空不改` : '填你的 API Key'
+  $('setKey').placeholder = s.has_key ? `已保存 · ${s.key_hint}，留空不改` : '填你的 API Key'
   $('setRoot').value = cf.root || ''
   $('setRoot').placeholder = cf.root_effective ? `自动探测到 ${cf.root_effective}` : '留空 = 自动探测'
   $('setUrl').value = cf.url || ''
@@ -3595,7 +3661,7 @@ $('setPick').onclick = async () => {
     })
     if (r.ok) {
       $('setRoot').value = r.path || ''
-      $('envStatus').textContent = (r.note ? '已选好（' + r.note + '）' : '已选好') + '，点「保存」生效'
+      $('envStatus').textContent = (r.note ? '已选好 · ' + r.note + '' : '已选好') + '，点「保存」生效'
     } else if (r.picked) {
       $('envStatus').textContent = String(r.detail || '这个目录不是 ComfyUI')
     } else {
@@ -3631,10 +3697,10 @@ $('setSave').onclick = async () => {
     const cf = s.comfy || {}
     $('setRoot').placeholder = cf.root_effective ? `自动探测到 ${cf.root_effective}` : '留空 = 自动探测'
     $('setStatus').textContent = (s.has_key
-      ? `已保存（密钥 ${s.key_hint}）`
-      : '已保存，但没有密钥（不影响出片）')
+      ? `已保存 · 密钥 ${s.key_hint}`
+      : '已保存，但没有密钥 · 不影响出片')
       + (cf.root_effective ? `　ComfyUI：${cf.root_effective}` : '　ComfyUI 还没找到，点「浏览…」')
-      + (cf.root_note ? `（${cf.root_note}）` : '')
+      + (cf.root_note ? ` · ${cf.root_note}` : '')
   } catch (e) {
     $('setStatus').textContent = '保存失败：' + String(e.message).slice(0, 140)
   }
@@ -3817,14 +3883,14 @@ async function filmGo() {
     }
     const secs = Math.round((Date.now() - t0) / 1000)
     if (j.status === 'running' || j.status === 'queued') {
-      if (st) st.textContent = `${j.progress || '拼接中…'}（${secs}s）`
+      if (st) st.textContent = `${j.progress || '拼接中…'} · ${secs}s`
       continue
     }
     if (j.status === 'done') {
       const res = j.result || {}
-      if (st) st.textContent = `✓ 完成：${String(res.out || '').split(/[\\/]/).pop()} · ${res.seconds}s · ${res.frames} 帧 · ${res.mb} MB · ${res.took}s（${res.mode}）`
+      if (st) st.textContent = `✓ 完成：${String(res.out || '').split(/[\\/]/).pop()} · ${res.seconds}s · ${res.frames} 帧 · ${res.mb} MB · ${res.took}s · ${res.mode}`
       const base = String(res.out || '').split(/[\\/]/).pop().replace(/\.mp4$/i, '')
-      const name = prompt('成片已写出，要不要改个名字？（留空保持默认）', base)
+      const name = prompt('成片已写出，要不要改个名字？ · 留空保持默认', base)
       if (name !== null && name.trim() && name.trim() !== base) {
         try {
           const rn = await api('/api/film/rename', {
