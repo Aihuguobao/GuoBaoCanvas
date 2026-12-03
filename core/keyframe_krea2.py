@@ -21,9 +21,15 @@
 """
 from __future__ import annotations
 
-UNET = "moodyKrea2MixUncensoredV8FREEV8_v80_int8.safetensors"
-CLIP = "qwen3vl_4b_fp8_scaled.safetensors"
-VAE = "qwen_image_vae.safetensors"
+from core import settings
+
+# 模型文件名一律从设置里取：不同机器装的可能是别的 Krea2 权重，
+# 写死在代码里等于替用户做决定，也容易把本机专用的名字漏到公开版。
+def _models() -> tuple[str, str, str]:
+    return (settings.model("krea2_unet"), settings.model("krea2_clip"),
+            settings.model("krea2_vae"))
+
+
 LORA_IDENTITY = "krea2_identity_edit_v2.safetensors"
 
 REF_POSITIONS = ("aligned (trained)", "beside (right of target)", "bag of features")
@@ -60,6 +66,7 @@ def build(char_file: str, scene_file: str, prompt: str, *, seed: int,
     char_size / scene_size：两张参考图的原始像素，用来算 ImageScale 的尺寸
     （传错只是参考图缩放不准，不会崩）。scene_file 传空串则只用角色单参考。
     """
+    unet, clip, vae = _models()
     two = bool(scene_file)
     for name, val in (("ref_position", ref_position), ("ref_position_a", ref_position_a)):
         if val not in REF_POSITIONS:
@@ -69,13 +76,13 @@ def build(char_file: str, scene_file: str, prompt: str, *, seed: int,
 
     g: dict = {
         "1": {"class_type": "UNETLoader",
-              "inputs": {"unet_name": UNET, "weight_dtype": "default"}},
+              "inputs": {"unet_name": unet, "weight_dtype": "default"}},
         "2": {"class_type": "LoraLoaderModelOnly",
               "inputs": {"model": ["1", 0], "lora_name": LORA_IDENTITY,
                          "strength_model": 1.0}},
         "4": {"class_type": "CLIPLoader",
-              "inputs": {"clip_name": CLIP, "type": "krea2", "device": "default"}},
-        "7": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
+              "inputs": {"clip_name": clip, "type": "krea2", "device": "default"}},
+        "7": {"class_type": "VAELoader", "inputs": {"vae_name": vae}},
 
         # 角色（两张图时是 LAST ref）
         "12": {"class_type": "LoadImage", "inputs": {"image": char_file}},

@@ -309,6 +309,11 @@ def _extra_paths() -> dict[str, list[str]]:
         "clip_vision", "controlnet", "upscale_models", "embeddings", "unet",
         "audio_encoders", "model_patches", "facerestore_models", "insightface",
         "sam", "sams", "ultralytics", "RMBG", "style_models", "photomaker",
+        # ComfyUI 承认的其余目录：用户 yaml 里挂了这些也要能认出来
+        "latent_upscale_models", "latent_upscalers", "configs", "diffusers",
+        "vae_approx", "gligen", "hypernetworks", "classifiers", "datasets",
+        "background_removal", "frame_interpolation", "geometry_estimation",
+        "optical_flow", "detection", "t2i_adapter", "easycivitai",
     }
     base = root
     key = ""
