@@ -7,7 +7,7 @@
 
 ## 0. 这是个什么东西
 
-一个本地运行的**短剧创作工作台**（网页界面），默认地址 `http://127.0.0.1:8766`：
+一个本地运行的**短剧创作工作台**，默认地址 `http://127.0.0.1:8766`：
 
 - 管理「集 / 角色 / 场景 / 镜头」的文案、参考图、提示词；
 - 把参数拼成 ComfyUI 工作流，由 **ComfyUI** 真正跑模型出图 / 出片；
@@ -17,10 +17,10 @@
 
 | 组件 | 作用 | 谁提供 |
 |---|---|---|
-| 画布（本仓库） | 界面 + 数据 + 拼工作流 | 你正在看的这个项目 |
-| ComfyUI | 真正加载模型、渲染 | 需要另外装（很重，约 20–40 GB） |
+| 画布 | 界面 + 数据 + 拼工作流 | 你正在看的这个项目 |
+| ComfyUI | 真正加载模型、渲染 | 需要另外装 |
 
-两边默认端口：画布 **8766**，ComfyUI **8188**（一般不改）。
+两边默认端口：画布 **8766**，ComfyUI **8188**。
 
 ---
 
@@ -34,7 +34,7 @@
 | 自定义节点 + 模型 | **一个「必备组件」包**（见第 5、6 步） | 网盘下载，双击一键部署，含节点和三套权重 |
 | 显卡档位 | 8–12 GB 用轻量包 / 16 GB 以上用高配包 | 选错包跑不动，见 6.1 |
 | 显卡 | 建议 **24 GB 显存** | 16 GB 勉强，8 GB 要换低显存档（见 6.1） |
-| git（不用装） | — | 节点已打进组件包，不需要 git |
+| git | — | 节点已打进组件包，不需要 git |
 
 ---
 
@@ -45,12 +45,12 @@
 | 平台 | 地址 | 说明 |
 | --- | --- | --- |
 | GitHub | <https://github.com/Aihuguobao/GuoBaoCanvas> | 主仓；每次推送两边同时更新 |
-| Gitee（国内镜仓） | <https://gitee.com/AiHuGuoBao/GuoBaoCanvas> | 和 GitHub 同一份代码，国内拉取快 |
+| Gitee | <https://gitee.com/AiHuGuoBao/GuoBaoCanvas> | 和 GitHub 同一份代码，国内拉取快 |
 
 三种拉法任选：
 
 ```bat
-:: 有 git，国内推荐（Gitee，速度快）
+:: 有 git，国内推荐
 git clone https://gitee.com/AiHuGuoBao/GuoBaoCanvas.git GuoBaoCanvas
 
 :: 有 git，能连 GitHub 时
@@ -68,7 +68,7 @@ git clone https://github.com/Aihuguobao/GuoBaoCanvas.git GuoBaoCanvas
 GuoBaoCanvas\
 ├── 启动画布.bat        ← 双击这个
 ├── 关闭画布.bat
-├── 安装依赖.bat        ← 一键装 Python 依赖（新电脑先跑这个）
+├── 安装依赖.bat        ← 一键装 Python 依赖
 ├── requirements.txt    ← Python 依赖清单
 ├── canvas\             ← 画布后端 + 前端
 ├── core\  steps\  engines\  styles\
@@ -77,14 +77,14 @@ GuoBaoCanvas\
 ```
 
 **路径建议纯英文、别太长**（例如 D 盘根目录下的 `GuoBaoCanvas`）。
-中文路径 Python 本身能读（放在中文名的文件夹里也能跑），但 `pip`、个别节点脚本在中文路径上偶发怪问题，能避就避。
+中文路径 Python 本身能读，但 `pip`、个别节点脚本在中文路径上偶发怪问题，能避就避。
 
 ---
 
-## 3. 第 2 步：装 Python（只给画布用）
+## 3. 第 2 步：装 Python
 
 1. 去 <https://www.python.org/downloads/> 下 **3.10 以上**的安装包。
-2. 安装第一屏**务必勾上 `Add python.exe to PATH`**（漏了就得手动配路径）。
+2. 安装第一屏**务必勾上 `Add python.exe to PATH`**。
 3. 验证——新开一个 cmd：
 
 ```bat
@@ -105,7 +105,7 @@ python --version
 自动勾 PATH，自带 pip）；然后自动 `pip install -r requirements.txt`；
 默认源失败会自动换清华 / 阿里镜像重试。装完窗口会停住，告诉你成功还是还缺什么。
 
-手动方式（不想跑 bat 的话）——在项目目录下开 cmd：
+手动方式——在项目目录下开 cmd：
 
 ```bat
 cd /d <项目目录>
@@ -179,25 +179,25 @@ python -c "import fastapi, uvicorn, cv2, PIL, numpy, websockets, imageio_ffmpeg;
 
 它自己干这几件事：
 
-- 把包里的 `models\` 和 `custom_nodes\` 按原结构复制到 ComfyUI（已存在且大小相同的文件跳过，不会重复拷几十 GB）；
+- 把包里的 `models\` 和 `custom_nodes\` 按原结构复制到 ComfyUI；
 - 会读 `extra_model_paths.yaml`：如果模型挂在别的盘，它认得出来，不会误判成缺文件再复制一份；
 - 用 **ComfyUI 自带的 Python** 装节点依赖：先预演一遍，缺什么装什么，已经满足的直接跳过；
 - 不会去碰 ComfyUI 其它文件。
 
 ### 6.3 包里都有什么，哪些其实可以不装
 
-**节点包**（部署时整份复制，依赖自动装）：
+**节点包**：
 
 | 包 | 用途 | 必需吗 |
 |---|---|---|
 | `ComfyUI-Spectrum-MiniMax-H3` | H3 出片的核心节点，**没有它出不了片** | **必需** |
 | `ComfyUI-H3-Latent-Relay` | 续镜衔接、多段拼接 | 强烈建议 |
-| `comfyui-kjnodes` | SageAttention 加速（缺了自动退回 SDPA，只是慢） | 建议 |
+| `comfyui-kjnodes` | SageAttention 加速 | 建议 |
 | `ComfyUI-RMBG` | 场景「把参考图里的人去掉」 | 可选 |
 | `comfyui-frame-interpolation` | 补帧 | 可选 |
 | `ComfyUI-ClipProj` | **只有轻量包带**，低显存档的 4B 编码器必须配它 | 轻量版必需 |
 
-**模型**（按用途分三组）：
+**模型**：
 
 | 文件 | 大小 | 用途 | 必需吗 |
 |---|---|---|---|
@@ -207,7 +207,7 @@ python -c "import fastapi, uvicorn, cv2, PIL, numpy, websockets, imageio_ffmpeg;
 | ref2va 主模型（高配 int8 / 轻量 W4A8） | 19.53 / 11.68 GB | 出片主模型：**用参考图出视频** | **必需** |
 | `qwen3vl_32b_…`（高配）/ `qwen3vl_4b_int8_convrot` + `ClipProj`（轻量） | 14.61 / 5.01 GB | 出片链的文本编码器 | **必需** |
 | `minimax_h3_video_vae_int8_convrot.safetensors` | 2.62 GB | 出片：视频 VAE | **必需** |
-| `minimax_h3_audio_vae_fp32.safetensors` | 0.56 GB | 出片：音频 VAE（出片带声音就靠它） | **必需** |
+| `minimax_h3_audio_vae_fp32.safetensors` | 0.56 GB | 出片：音频 VAE | **必需** |
 | `minimax_h3_ref2v_turbo_8step…`（仅高配） | 1.82 GB | 参考图出片的加速 LoRA（8 步） | 高配必需 |
 | `krea2_identity_edit_v2.safetensors` | 1.70 GB | 首帧「锁住这个人」 | **必需** |
 | `krea2_style_reference.safetensors` | 0.43 GB | 角色设定图「换视角」按钮 | 可选 |
@@ -217,8 +217,8 @@ python -c "import fastapi, uvicorn, cv2, PIL, numpy, websockets, imageio_ffmpeg;
 
 ### 6.4 只用「参考图出片」的话，可以省 21.4 GB
 
-画布主路线是 **用参考图出片**（角色卡 + 场景卡 → 视频），一次装好就能用。
-**「用首帧出片」是另一条路**（先出一张首帧图，再图生视频），它只多用到上表最后那两个文件。
+画布主路线是 **用参考图出片**，一次装好就能用。
+**「用首帧出片」是另一条路**，它只多用到上表最后那两个文件。
 
 不用这条路的话，解压后先把这两个删掉再跑 `一键部署.bat`（它只复制还在的文件）：
 
@@ -271,11 +271,11 @@ models\loras\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors        1.
 （镜像：<https://hf-mirror.com/1038lab/BiRefNet/resolve/main/BiRefNet-portrait.safetensors>）
 连同同仓库的 `birefnet.py`、`BiRefNet_config.py`、`config.json` 一起放进那个目录。
 
-### 6.8 模型想放别的盘（比如 D 盘只剩空间）
+### 6.8 模型想放别的盘
 
 ComfyUI 支持 `extra_model_paths.yaml`：把模型放任意位置，再让 ComfyUI 挂进来。
 
-在 `ComfyUI\extra_model_paths.yaml` 里写（注意 `base_path` 是你自己的路径）：
+在 `ComfyUI\extra_model_paths.yaml` 里写：
 
 ```yaml
 comfyui:
@@ -317,7 +317,7 @@ set CANVAS_PORT=8770
 启动画布.bat
 ```
 
-**启动不弹窗，那出错了怎么知道？** 真出问题时（缺依赖、端口起不来、启动器崩了）会弹一个系统对话框告诉你，
+**启动不弹窗，那出错了怎么知道？** 真出问题时系统会弹一个对话框告诉你，
 详细过程写在下面前两个日志文件里。
 
 **日志位置**：
@@ -360,7 +360,7 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 
 | 装法 | 怎么升级 |
 | --- | --- |
-| `git clone` 装的（GitHub 或 Gitee 都行） | 进仓库目录执行 `git pull`（`origin` 指向你当初 clone 的那个），然后双击 `重启画布.bat` |
+| `git clone` 装的（GitHub 或 Gitee 都行） | 进仓库目录执行 `git pull`，然后双击 `重启画布.bat` |
 | 下载 ZIP 装的 | 重新下载 ZIP、解压覆盖到原目录。**`projects\`、`素材\`、`out\` 是你的数据和片子，别删** |
 
 `projects`、`素材`、`out` 都在 `.gitignore` 里，`git pull` 不会动它们，也不会冲突。
@@ -372,7 +372,7 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 **Q1：双击只闪一下，或者窗口里一大串 traceback 说 `No module named 'fastapi'`**
 → 依赖没装，或装到了另一个 Python 上。**最省事：双击 `安装依赖.bat`**，它自己找解释器、自己装。
 新版启动器也会直接在窗口里说：`缺 Python 依赖：fastapi, ...`，并提示去双击 `安装依赖.bat`，
-同时给出该用哪个解释器执行 pip（手动补时照抄）。
+同时给出该用哪个解释器执行 pip。
 
 **Q2：体检说缺节点，但看着都装了**
 - 装完节点**必须重启 ComfyUI**。
@@ -399,7 +399,7 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 - 关掉别的占显存的程序。
 
 **Q8：ComfyUI 里报缺 `PathchSageAttentionKJ` 但不影响出片**
-→ 那是 kjnodes 的 SageAttention 加速节点，缺了会自动退回 SDPA，只是慢一点。想快就装第 6 步组件包里的 `comfyui-kjnodes`（默认已经带了）。
+→ 那是 kjnodes 的 SageAttention 加速节点，缺了会自动退回 SDPA，慢一些。想快就装第 6 步组件包里的 `comfyui-kjnodes`。
 
 ---
 
@@ -410,9 +410,8 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 
 **为什么会 OOM**：H3 出片要同时装两块大权重——主模型约 **19.5 GB**、文本编码器约 **14.6 GB**。
 8 GB 显卡物理上塞不下，ComfyUI 只能把权重在「显存 ↔ 内存 ↔ 磁盘」之间来回换；换不过来就 OOM。
-**这不是画布的 bug，也不是提示词的问题。**
 
-按这个顺序试（越靠前越省事）：
+按这个顺序试：
 
 1. **给 ComfyUI 加 `--lowvram`**（最有效）。
    整合包/便携包一般改 `run_nvidia_gpu.bat` 里那行，或在命令行里：
@@ -423,7 +422,7 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 2. **把这一镜缩短**（比如 3 秒）。帧数要满足 `17k+5`，越短越省。
 3. **关掉其它吃显存的程序**（浏览器视频标签、别的 AI 工具）。
 4. **切到 8 GB 低配档**：右侧「出片模型档位」选「低显存（W4A8 + 4B 编码器）」，配置见下面 11.0。
-5. **物理升级到 16–24 GB 显卡**——这是最省事的终点，H3 这类模型对显存就是这么吃。
+5. **物理升级到 16–24 GB 显卡**。
 
 **预期**：8 GB 显存不是不能跑，是「能跑但很慢」，一条 5 秒片可能要十几分钟到半小时以上。
 画布「体检」里会显示显存总量与空闲量；低于 12 GB 会标黄并给出这条建议，出片报 OOM 时也会直接告诉你按上面哪几步做。
@@ -444,7 +443,7 @@ out\canvas.log          ← 画布后端日志（报错都在这）
 [reventadirecta/MiniMax-H3-ComfyUI-8GB-VRAM](https://github.com/reventadirecta/MiniMax-H3-ComfyUI-8GB-VRAM)（MIT）。
 
 用画布「低显存（W4A8 + 4B 编码器）」档加 `--lowvram --fp16-vae`，8 GB 显存 + 32 GB 内存的机器上
-608×352、5 秒片约 7 分钟（20 步；现在默认 8 步会更快），32 GB 内存够用。
+608×352、5 秒片约 7 分钟（20 步；现在默认 8 步会更快）。
 
 画布「体检 → 8 GB 显存方案」那一段会把这四个文件的下载链接、存放目录、启动参数、推荐分辨率都列出来；
 缺哪个标哪个。装好 `ComfyUI-ClipProj` 节点、三个文件到位后，**在右侧「出片模型档位」选「低显存（W4A8 + 4B 编码器）」**
@@ -466,8 +465,8 @@ GuoBaoCanvas\
 ├── engines\ styles\   ← 引擎参数 / 画风
 ├── tools\                 ← launch_canvas / stop_canvas / pick_dir
 ├── projects\              ← 你的集（数据，不进 git）
-├── 素材\                  ← 角色 / 场景 / 道具的图，按集分类（不进 git）
-└── out\                   ← 日志、单片、成片（不进 git）
+├── 素材\                  ← 角色 / 场景 / 道具的图，按集分类
+└── out\                   ← 日志、单片、成片
 ```
 
 ---
@@ -476,7 +475,7 @@ GuoBaoCanvas\
 
 - 只有 Windows 启动脚本；其它系统需要自己 `python canvas/server.py --port 8766`。
 - 画布主路线是 **ref2va（参考图生成）**；`fl2va` 图生视频要额外 2 个权重（见 6.3 表里标「看情况」的两行）。
-- 画布**不提交 GPU 任务时不会占用显卡**；真正出片是 ComfyUI 在跑，关画布不会中断已提交的任务，要停得去 ComfyUI 里取消。
+- 出片是 ComfyUI 在跑：关画布不会中断已提交的任务，要停得去 ComfyUI 里取消。
 - 模型文件名要和默认一致；组件包里的名字是对的，别自己改。
 
 ---
