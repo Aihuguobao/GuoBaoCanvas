@@ -606,7 +606,6 @@ function shotNode(s) {
   }
   return `<div class="head"><span class="dot ${dot}"></span>${esc(s.id)} · ${esc(s.act || '')}</div>
     <div class="body">
-      <div class="title">${esc(((s.video || {}).summary || (s.video || {}).action || '').slice(0, 40) || '（未写摘要）')}</div>
       <div class="meta" style="margin-top:6px">
         <span class="badge">${s.seconds || 6}s</span>
         <span class="badge">${beats} 拍</span>
@@ -3517,21 +3516,22 @@ function renderEnvReport(r) {
   }
   if (r.sage && r.sage.node) {
     if (r.sage.dep === true) {
-      parts.push(row('SageAttention 依赖', '已装，可用', '', true))
+      parts.push(row('SageAttention 加速', '开着：出片用 sage 注意力，比 SDPA 快约一半', '', true))
     } else if (r.sage.dep === false) {
-      parts.push('<div style="margin:2px 0">✘ <b>SageAttention 依赖</b> <code>sageattention</code> 导入失败'
-        + '（没装，或版本跟 torch/CUDA 不匹配）'
+      parts.push('<div style="margin:2px 0">✘ <b>SageAttention 加速</b> 这次没开，出片走 SDPA（装上能快约一半）'
         + ' <button class="ghost" id="envInstallSage" style="margin-left:6px">安装 / 重装</button>'
-        + (r.sage.python ? '<br><span style="opacity:.7">将使用：' + esc(r.sage.python) + '</span>' : '')
+        + (r.sage.python ? '<br><span style="opacity:.7">这次查的解释器：' + esc(r.sage.python) + '</span>' : '')
         + (r.sage.error ? '<br><span style="opacity:.75;word-break:break-all">报错：' + esc(r.sage.error) + '</span>' : '')
         + (r.sage.error && /no module named 'triton'/i.test(r.sage.error)
-          ? '<br><span style="opacity:.75">缺 triton：Windows 上装 <code>pip install triton-windows</code>'
+          ? '<br><span style="opacity:.75">还要装 triton：Windows 上装 <code>pip install triton-windows</code>'
             + '（不是 triton），装完再点「安装 / 重装」</span>'
           : '')
         + '</div>')
     } else {
-      parts.push('<div style="margin:2px 0;opacity:.75">? <b>SageAttention 依赖</b> 测不了（没找到 ComfyUI 的解释器'
-        + (r.sage.python ? '：' + esc(r.sage.python) : '') + '）</div>')
+      parts.push('<div style="margin:2px 0;opacity:.75">? <b>SageAttention 加速</b> 这次跳过检查，出片走 SDPA（ComfyUI 自带的，照常出片）'
+        + (r.sage.python ? '<br><span style="opacity:.7">解释器：' + esc(r.sage.python) + '</span>' : '')
+        + (r.sage.error ? '<br><span style="opacity:.7">检查报错：' + esc(r.sage.error) + '</span>' : '')
+        + '</div>')
     }
   }  if (r.h3 && (r.h3.unet || r.h3.lora)) {
     parts.push(`<div style="margin-top:6px;opacity:.75">H3 自动匹配：${esc(r.h3.unet || '无 unet')} + ${esc(r.h3.lora || '无 LoRA')}</div>`)
