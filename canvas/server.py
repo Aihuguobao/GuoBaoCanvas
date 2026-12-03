@@ -2325,6 +2325,28 @@ def create_shot(ep: str, body: dict):
     return {"ok": True, "shot": item}
 
 
+@app.get("/api/project/{ep}/video_rev")
+def project_video_rev(ep: str):
+    """视频状态的指纹：出片、补帧、换母版都会变；改提示词不变。
+
+    前端靠它判断「要不要自己刷新」，这样出完片不用人按 F5。
+    """
+    shots = (store.read(ep, "shots", {"shots": []}) or {}).get("shots") or []
+    bag = []
+    for s in shots:
+        st = s.get("state") or {}
+        runs = st.get("video_runs") or []
+        bag.append("|".join([
+            str(s.get("id") or ""),
+            str(st.get("video") or ""),
+            str(st.get("chosen_video") or ""),
+            str(len(runs)),
+            str(st.get("interpolated_from") or ""),
+        ]))
+    rev = hashlib.sha1("\n".join(bag).encode("utf-8")).hexdigest()[:16]
+    return {"rev": rev}
+
+
 @app.get("/api/file")
 def file(path: str):
     real = _safe(path)

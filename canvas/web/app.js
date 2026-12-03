@@ -479,6 +479,7 @@ async function load() {
   }
   if (new URLSearchParams(location.search).get('set')) $('setBtn').onclick()
   await autoTierIfLowVram()          // 换集 / 刷新后同样按显存把档位摆平
+  startVideoRevWatch()
 }
 
 function buildSizesAndLayout() {
@@ -578,7 +579,8 @@ function entityNode(kind, o, label, sub) {
   const groups = kind === 'char' ? SHEET_GROUPS.char : SHEET_GROUPS.scene
   const count = groups.reduce((n, [g]) => n + ((o.sheets && o.sheets[g]) ? o.sheets[g].length : 0), 0)
   const img = o.ref
-    ? `<img draggable="false" class="thumb" src="${fpath(o.ref)}" style="height:160px;object-fit:contain">`
+    ? `<div style="position:relative"><img draggable="false" class="thumb" src="${fpath(o.ref)}" style="height:160px;object-fit:contain">
+        <button type="button" class="cardbtn" data-zoom="${esc(o.ref)}" data-label="${esc(o.name || o.id)}">⤢ 放大</button></div>`
     : `<div class="thumb" style="height:96px;background:#10151b;display:flex;align-items:center;justify-content:center;color:#5a2f2f;font-size:11px">缺主参考</div>`
   return `<div class="head"><span class="dot ${o.ref ? 'ok' : ''}"></span>${label} · 设定集 ${count}</div>
     <div class="body">${img}
@@ -1730,8 +1732,8 @@ function shotPanel(s) {
       }
       const stamp = String(st.kf_at || '').slice(5, 16)
       return `<div class="field" id="kfPreviewBox" style="margin:0 0 8px"><label>当前首帧${st.confirmed_kf ? ' · 已确认' : ' · 未确认'}</label>
-        <img src="${fpathLive(kf)}" alt="当前首帧"
-             style="display:block;max-width:100%;max-height:220px;width:auto;margin:4px auto;border-radius:6px;border:1px solid var(--line)">
+        <img src="${fpathLive(kf)}" alt="当前首帧" data-zoom="${esc(kf)}" data-label="${esc(String(s.id))} 首帧"
+             style="display:block;max-width:100%;max-height:220px;width:auto;margin:4px auto;border-radius:6px;border:1px solid var(--line);cursor:zoom-in">
         <div class="meta" style="word-break:break-all">${esc(shortPath(kf))}${stamp ? ' · ' + esc(stamp) : ''}</div>
       </div>`
     })()}
@@ -2580,6 +2582,7 @@ async function pollJob(jobId, label) {
 
 async function pollVideo(jobId) {
   const t0 = Date.now()
+  let lastReload = 0
   for (;;) {
     await new Promise((r) => setTimeout(r, 3000))
     let j
@@ -2601,8 +2604,49 @@ async function pollVideo(jobId) {
       showModal('出视频失败 · ' + j.engine, msg)   // 只写一行小字用户根本看不见
       return
     }
+    // 补帧落盘后立刻刷新一次：不然补帧那一分钟里卡片还是上一版，看着像没补
+    if (/补帧/.test(String(j.progress || '')) && Date.now() - lastReload > 8000) {
+      lastReload = Date.now()
+      load().catch(() => {})
+    }
     setGenStatus(`生成中… ${secs}s · ${j.engine}${j.progress ? ' · ' + j.progress : ''}`)
   }
+}
+
+// ---------------------------------------------------------------- 静默同步
+// 出片、补帧、换母版之后，卡片要自己跟上，不能让人按 F5。
+// 每 5 秒比一次视频状态指纹，变了才 reload；正在打字或开着弹窗时先不动。
+let revTimer = null
+let revSeen = ''
+function anyModalOpen() {
+  return ['modal', 'setModal', 'askModal', 'filmModal', 'genModal', 'imgModal', 'playModal', 'zoomModal']
+    .some((id) => { const el = $(id); return el && !el.classList.contains('hidden') })
+}
+function typingNow() {
+  const a = document.activeElement
+  return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))
+}
+async function syncVideoRev() {
+  if (!S.ep) return
+  for (let round = 0; round < 3; round++) {
+    let r
+    try { r = await api(`/api/project/${S.ep}/video_rev`) } catch (_) { return }
+    if (!revSeen) { revSeen = r.rev; return }
+    if (r.rev === revSeen) return
+    if (typingNow() || anyModalOpen()) return
+    revSeen = r.rev
+    const keep = [...S.sel]
+    await load()
+    const valid = new Set(Object.keys(S.layout || {}))
+    S.sel.clear()
+    keep.forEach((k) => { if (valid.has(k)) S.sel.add(k) })
+    if (keep.length) refreshSel()
+    // 顺手再看一眼：刷新这一下期间又变了就再来一轮
+  }
+}
+function startVideoRevWatch() {
+  if (revTimer) return
+  revTimer = setInterval(() => { syncVideoRev().catch(() => {}) }, 5000)
 }
 
 function selectGen(label, group, value) {
@@ -3054,12 +3098,62 @@ function closePlayer() {
   if (v) { v.pause(); v.removeAttribute('src'); v.load() }
   if (m) m.classList.add('hidden')
 }
+// ---------------------------------------------------------------- 图片放大
+function openZoom(path, label) {
+  const m = $('zoomModal')
+  const img = $('zoomImg')
+  if (!m || !img || !path) return
+  $('zoomTitle').textContent = label || '查看图片'
+  $('zoomMeta').textContent = path
+  $('zoomSize').textContent = ''
+  $('zoomOpen').href = fpath(path)
+  img.style.maxWidth = '100%'
+  img.style.maxHeight = '78vh'
+  img.onload = () => {
+    const s = $('zoomSize')
+    if (s && img.naturalWidth) s.textContent = img.naturalWidth + ' × ' + img.naturalHeight
+  }
+  img.src = fpath(path)
+  m.classList.remove('hidden')
+}
+function closeZoom() {
+  const m = $('zoomModal')
+  const img = $('zoomImg')
+  if (img) img.removeAttribute('src')
+  if (m) m.classList.add('hidden')
+}
+const zoomCloseBtn = $('zoomClose')
+if (zoomCloseBtn) zoomCloseBtn.onclick = closeZoom
+const zoomFitBtn = $('zoomFit')
+if (zoomFitBtn) zoomFitBtn.onclick = () => {
+  const img = $('zoomImg')
+  img.style.maxWidth = '100%'
+  img.style.maxHeight = '78vh'
+}
+const zoomActualBtn = $('zoomActual')
+if (zoomActualBtn) zoomActualBtn.onclick = () => {
+  const img = $('zoomImg')
+  img.style.maxWidth = 'none'
+  img.style.maxHeight = 'none'
+}
+const zoomModalEl = $('zoomModal')
+if (zoomModalEl) zoomModalEl.onclick = (e) => { if (e.target.id === 'zoomModal') closeZoom() }
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest && e.target.closest('[data-zoom]')
+  if (!btn) return
+  e.stopPropagation()
+  e.preventDefault()
+  openZoom(btn.dataset.zoom, btn.dataset.label || '查看图片')
+}, true)
+
 const playCloseBtn = $('playClose')
 if (playCloseBtn) playCloseBtn.onclick = closePlayer
 const playModalEl = $('playModal')
 if (playModalEl) playModalEl.onclick = (e) => { if (e.target.id === 'playModal') closePlayer() }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return
+  const z = $('zoomModal')
+  if (z && !z.classList.contains('hidden')) { closeZoom(); return }
   const m = $('playModal')
   if (m && !m.classList.contains('hidden')) closePlayer()
 })
