@@ -34,7 +34,7 @@
 | 自定义节点 + 模型 | **一个「必备组件」包**（见第 5、6 步） | 网盘下载，双击一键部署，含节点和三套权重 |
 | 显卡档位 | 8–12 GB 用轻量包 / 16 GB 以上用高配包 | 选错包跑不动，见 6.1 |
 | 显卡 | 建议 **24 GB 显存** | 16 GB 勉强，8 GB 要换低显存档（见 6.1） |
-| git | — | 节点已打进组件包，不需要 git |
+| git | 可选 | 只影响怎么拿代码：装了可以 `git clone` / `git pull`，没装就下载 ZIP。部署组件包不需要 git |
 
 ---
 
@@ -47,20 +47,27 @@
 | GitHub | <https://github.com/Aihuguobao/GuoBaoCanvas> | 主仓；每次推送两边同时更新 |
 | Gitee | <https://gitee.com/AiHuGuoBao/GuoBaoCanvas> | 和 GitHub 同一份代码，国内拉取快 |
 
-三种拉法任选：
+**没装 git，走这条**，多数人用这个：
+
+打开上面任一地址，点 **Code → Download ZIP**，Gitee 是「克隆/下载 → 下载 ZIP」，
+解压到比如 `D:\GuoBaoCanvas`。Gitee 下载 ZIP 需要先登录。
+
+**装了 git，走这条**，一行命令，以后 `git pull` 就能升级：
+
+1. 没装过 git 的先装：https://git-scm.com/download/win，一路下一步，默认选项就行
+2. 在准备放画布的目录里右键，选 **Git Bash Here**
+3. 执行下面任一条
 
 ```bat
-:: 有 git，国内推荐
+:: 国内推荐
 git clone https://gitee.com/AiHuGuoBao/GuoBaoCanvas.git GuoBaoCanvas
 
-:: 有 git，能连 GitHub 时
+:: 能连 GitHub 时
 git clone https://github.com/Aihuguobao/GuoBaoCanvas.git GuoBaoCanvas
 ```
 
-不想装 git：打开上面任一地址，点 **Code → Download ZIP**（Gitee 是「克隆/下载 → 下载 ZIP」），
-解压到比如 D 盘根目录下的 `GuoBaoCanvas` 文件夹。
-
-> ZIP 装下来没有 `.git`，以后升级只能重新下载覆盖；想以后只 `git pull` 一条命令升级的，用 git clone。
+> ZIP 装下来没有 `.git`，升级只能重新下载覆盖，`projects` 和 `出片` 不会被覆盖；
+> 想以后只 `git pull` 一条命令升级的，用 git clone。
 
 解压后目录里应该能看到：
 
