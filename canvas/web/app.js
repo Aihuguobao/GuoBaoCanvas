@@ -3175,7 +3175,7 @@ function askConfirm(title, body, yesText, opts) {
       // H3 合法帧数 17k+5，训练区间 124–362 → 下拉只给这些帧数对应的秒
       const sel = $('askSeconds')
       if (!sel.options.length) {
-        for (let f = 39; f <= 362; f += 17) {
+        for (let f = 56; f <= 362; f += 17) {
           const sec = (f / 24).toFixed(2)
           const op = document.createElement('option')
           op.value = String(f)
@@ -3184,7 +3184,7 @@ function askConfirm(title, body, yesText, opts) {
         }
       }
       let want = Math.round(Number(o.seconds) * 24)
-      want = Math.max(39, Math.min(362, Math.round((want - 5) / 17) * 17 + 5))
+      want = Math.max(56, Math.min(362, Math.round((want - 5) / 17) * 17 + 5))
       sel.value = String(want)
       secRow.style.display = 'flex'
       anyExtra = true
