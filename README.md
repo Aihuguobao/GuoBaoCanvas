@@ -47,29 +47,30 @@
 | GitHub | <https://github.com/Aihuguobao/GuoBaoCanvas> | 主仓；每次推送两边同时更新 |
 | Gitee | <https://gitee.com/AiHuGuoBao/GuoBaoCanvas> | 和 GitHub 同一份代码，国内拉取快 |
 
-**没装 git，走这条**，多数人用这个：
+有两种方式，任选一种。
 
-打开上面任一地址，点 **Code → Download ZIP**，Gitee 是「克隆/下载 → 下载 ZIP」，
-解压到比如 `D:\GuoBaoCanvas`。Gitee 下载 ZIP 需要先登录。
+### 方式一：下载压缩包，不需要安装 git
 
-**装了 git，走这条**，一行命令，以后 `git pull` 就能升级：
+1. 打开上面任意一个地址
+2. 点 **Code → Download ZIP**；Gitee 是「克隆/下载」→「下载 ZIP」，下载前需要登录账号
+3. 解压到不含中文和空格的目录，例如 `D:\GuoBaoCanvas`
 
-1. 没装过 git 的先装：https://git-scm.com/download/win，一路下一步，默认选项就行
-2. 在准备放画布的目录里右键，选 **Git Bash Here**
-3. 执行下面任一条
+### 方式二：用 git 克隆，以后升级只需一条命令
+
+1. 电脑上没有 git 时先安装：https://git-scm.com/download/win，安装过程中保持默认选项即可
+2. 打开准备存放画布的文件夹，在空白处点右键，选择 **Git Bash Here**
+3. 在弹出的窗口里执行：
 
 ```bat
-:: 国内推荐
 git clone https://gitee.com/AiHuGuoBao/GuoBaoCanvas.git GuoBaoCanvas
-
-:: 能连 GitHub 时
-git clone https://github.com/Aihuguobao/GuoBaoCanvas.git GuoBaoCanvas
 ```
 
-> ZIP 装下来没有 `.git`，升级只能重新下载覆盖，`projects` 和 `出片` 不会被覆盖；
-> 想以后只 `git pull` 一条命令升级的，用 git clone。
+连不上 Gitee 时，把地址换成 `https://github.com/Aihuguobao/GuoBaoCanvas.git`。
 
-解压后目录里应该能看到：
+压缩包方式没有 `.git`，升级时需要重新下载并覆盖；用 git 的以后在目录里执行 `git pull` 即可。
+两种方式都不会覆盖 `projects` 和 `出片` 里已有的内容。
+
+目录里应该能看到：
 
 ```
 GuoBaoCanvas\
