@@ -2073,7 +2073,8 @@ def get_doc(name: str):
             "pre{background:#121a22;border:1px solid #2b3542;border-radius:8px;padding:12px 14px;"
             "white-space:pre-wrap;font:13px/1.6 ui-monospace,Consolas,monospace;color:#cfe0ef}"
             "blockquote{border-left:3px solid #2b3542;margin:10px 0;padding:4px 12px;color:#9fb3c8}"
-            "hr{border:0;border-top:1px solid #2b3542;margin:22px 0}</style>"
+            "hr{border:0;border-top:1px solid #2b3542;margin:22px 0}"
+            "a{color:#6cb6ff}</style>"
             + md)
     from fastapi.responses import HTMLResponse
     return HTMLResponse(html)
@@ -2099,6 +2100,20 @@ def _md_to_html(text: str) -> str:
     def inline(s: str) -> str:
         s = _h.escape(s, quote=False)
         s = _re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+
+        def _link(part: str) -> str:
+            # [文字](url) 先处理，再把裸 URL 变成可点的链接
+            part = _re.sub(r'\[([^\]]+)\]\((https?://[^\s)]+)\)',
+                           r'<a href="\2" target="_blank">\1</a>', part)
+            part = _re.sub(r'(?<![\w/"=])(https?://[^\s<>\u3000，。）]+)',
+                           r'<a href="\1" target="_blank">\1</a>', part)
+            return part
+
+        # 行内代码里不链接：按 <code> 切开，只处理外面的部分
+        bufs = []
+        for i, part in enumerate(_re.split(r"(<code>.*?</code>)", s)):
+            bufs.append(part if i % 2 else _link(part))
+        s = "".join(bufs)
         s = _re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
         return s
 
