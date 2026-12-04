@@ -405,11 +405,8 @@ async function boot() {
 
 // 新建空集：不预置任何角色/场景
 $('newEpBtn').onclick = async () => {
-  // 后端 slug() 的规则：以 ep 开头就转大写，没有前缀就补 EP。所以 "ep03" 和 "03" 都得到 EP03，
-  // 前端这里再 toUpperCase() 兜一层。提示语要说清这件事，别写「小写字母/数字」却举个 EP03。
-  const id = (prompt('新集编号，例如 EP03 或 03 · 字母会自动转成大写') || '').trim().toUpperCase()
-  if (!id) return
-  const title = (prompt('这集的标题 · 可空') || '').trim() || id
+  // 集号由后端自动分配（补最小空号），用户只需要起个标题
+  const title = (prompt('这集的标题 · 可空，留空就用自动分配的集号') || '').trim()
   const fps = confirm('这一集的出片帧率：\n\n'
     + '【确定】48fps —— 每镜出片后自动补帧 · 纯 CPU，5 秒片约 35 秒\n'
     + '【取消】24fps —— 原速，不补帧\n\n'
@@ -418,7 +415,7 @@ $('newEpBtn').onclick = async () => {
   try {
     const r = await api('/api/episodes', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, title, fps }),
+      body: JSON.stringify({ title, fps }),
     })
     // 服务端会把集名规整成 EPxx，跳转用它返回的那个
     location.href = `?ep=${encodeURIComponent(r.episode)}`
@@ -2670,7 +2667,7 @@ function genBlock(o) {
   </div>`
 }
 
-function entityPanel(kind, o, fieldDefs, note) {
+function entityPanel(kind, o, fieldDefs, note = '') {
   if (!o) return
   const groups = SHEET_GROUPS[kind]
   const title = kind === 'char' ? '角色' : '场景'
@@ -2706,7 +2703,7 @@ function entityPanel(kind, o, fieldDefs, note) {
     </div>
     ${groups.map(([g, label]) => sheetBlock(o, g, label, kind)).join('')}
     <div id="genStatus" class="meta" style="margin-top:8px">${esc(S.genStatus || '')}</div>
-    <div class="note">${note}</div>`
+    ${note ? `<div class="note">${note}</div>` : ''}`
 
   bindFields(async (role, value) => {
     // 角色只留一个「人物长什么样」框：写进 look，同时把老的 outfit / props 清空，
@@ -3814,13 +3811,19 @@ function fitMainHeight() {
   if (new URLSearchParams(location.search).get('dbg') === '1') showDbg()
 }
 
-const FILM = { rows: [], order: [], sel: new Set(), busy: false, dragId: null }
+const FILM = { ep: '', rows: [], order: [], sel: new Set(), busy: false, dragId: null }
 
 async function filmOpen() {
   const m = $('filmModal')
   if (!m) return
   $('filmTitle').textContent = `拼成片 · ${S.ep}`
   $('filmStatus').textContent = ''
+  // 换集就把顺序和勾选清掉，别把上一集的排法带过来
+  if (FILM.ep !== S.ep) {
+    FILM.ep = S.ep
+    FILM.order = []
+    FILM.sel.clear()
+  }
   FILM.sel.clear()
   m.classList.remove('hidden')
   await filmLoad()
@@ -3839,10 +3842,12 @@ async function filmLoad() {
     return
   }
   FILM.rows = plan.shots || []
-  const kept = FILM.order.filter((id) => FILM.rows.some((r) => r.id === id))
-  if (kept.length !== FILM.order.length || !kept.length) {
-    FILM.order = FILM.rows.map((r) => r.id)
-  }
+  // 沿用上次排好的相对顺序，新出现的镜头按镜头号追加在后面；
+  // 以前只在长度对不上时整体重建，先打开过 2 镜之后加的镜头永远进不来。
+  const allIds = FILM.rows.map((r) => r.id)
+  const kept = FILM.order.filter((id) => allIds.includes(id))
+  const added = allIds.filter((id) => !kept.includes(id))
+  FILM.order = kept.concat(added)
   FILM.sel = new Set([...FILM.sel].filter((id) => {
     const r = FILM.rows.find((x) => x.id === id)
     return r && r.exists && !(r.problems || []).length
