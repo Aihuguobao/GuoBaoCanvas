@@ -29,7 +29,7 @@
 | 项 | 要求 | 说明 |
 |---|---|---|
 | 系统 | Windows 10 / 11 64 位 | 启动脚本是 `.bat`，Linux / macOS 没有现成脚本 |
-| Python | **3.10 或更新** | 只给画布用，不需要 CUDA / torch |
+| Python | **可以不装** | 优先用 ComfyUI 自带的 Python；找不到时 `安装依赖.bat` 会问一次 ComfyUI 路径，实在没有才自动装一个 |
 | ComfyUI | **0.42.1 或更新** | 太老的版本缺 H3 官方节点（`MiniMaxH3*`），升级 ComfyUI 即可 |
 | 自定义节点 + 模型 | **一个「必备组件」包**（见第 5、6 步） | 网盘下载，双击一键部署，含节点和三套权重 |
 | 显卡档位 | 8–12 GB 用轻量包 / 16 GB 以上用高配包 | 选错包跑不动，见 6.1 |
@@ -89,16 +89,18 @@ GuoBaoCanvas\
 
 ---
 
-## 3. 第 2 步：装 Python
+## 3. 第 2 步：确认 Python
 
-1. 去 <https://www.python.org/downloads/> 下 **3.10 以上**的安装包。
-2. 安装第一屏**务必勾上 `Add python.exe to PATH`**。
-3. 验证——新开一个 cmd：
+**装了 ComfyUI 的人，这一步什么都不用做。** 画布默认直接用 ComfyUI 整合包里的那份 Python，
+不需要另装一个。查询顺序：
 
-```bat
-python --version
-:: 能打印 Python 3.1x.x 才算成功
-```
+1. 画布目录下的 `comfy-root.txt`
+2. `settings.json` 里的 `comfy.root`
+3. 画布上一级的 `python\python.exe`
+4. PATH 上的 `python`
+5. `py` 启动器
+
+只有以上都没有时，才会去装一个独立的 Python。你机器上本来就有 Python 也行，直接用。
 
 > 画布**不需要** CUDA、torch、GPU。显卡那些是 ComfyUI 自己的环境，别混在一起。
 
@@ -108,10 +110,12 @@ python --version
 
 **最省事：双击 `安装依赖.bat`。**
 
-它会自己按顺序找解释器（`..\python\python.exe` → PATH 上的 `python` → `py` 启动器）；
-**一个都没找到**就自动下载官方 Python 3.12 安装包并静默安装（按当前用户装，不要管理员权限，
-自动勾 PATH，自带 pip）；然后自动 `pip install -r requirements.txt`；
-默认源失败会自动换清华 / 阿里镜像重试。装完窗口会停住，告诉你成功还是还缺什么。
+它按第 2 步的顺序找解释器，找到 ComfyUI 自带的那份就直接往它里面装依赖。
+一个都没找到时会先问你一次 ComfyUI 文件夹路径，把答案记进 `comfy-root.txt` 再找一遍；
+还是没有，才自动下载官方 Python 3.12 静默安装（按当前用户装，不需要管理员权限，自带 pip）。
+
+随后自动执行 `pip install -r requirements.txt`，默认源失败会换清华 / 阿里镜像重试。
+装完窗口会停住，告诉你成功还是还缺什么。
 
 手动方式——在项目目录下开 cmd：
 
