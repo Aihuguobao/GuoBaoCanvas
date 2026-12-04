@@ -2194,12 +2194,26 @@ def get_cameras(engine: str):
     return [{"id": k, "zh": zh} for k, zh in engines.camera_options(engine)]
 
 
+def _next_episode_id() -> str:
+    """下一个可用的集号：从 1 开始找第一个没被占的数字。"""
+    used = set()
+    for e in store.episodes():
+        m = re.match(r"EP(\d+)", str(e))
+        if m:
+            used.add(int(m.group(1)))
+    n = 1
+    while n in used:
+        n += 1
+    return "EP%02d" % n
+
+
 @app.post("/api/episodes")
 def create_episode(body: dict):
     """新建空集：只有技术参数，不含任何角色/场景/镜头预设。"""
     raw = str((body or {}).get("id") or "").strip()
-    if not raw:
-        raise HTTPException(status_code=400, detail="给个集名，例如 EP03")
+    if not raw or raw.lower() in ("auto", "next"):
+        # 不让用户自己数集号：取最小的空号（有 01/02/04/05 就补 03）
+        raw = _next_episode_id()
     # 目录名统一走 store.slug（EP03 / EP03_名字），和已有集保持一致的命名
     key = store.slug(raw)
     if not re.fullmatch(r"EP[A-Z0-9_]+", key):
