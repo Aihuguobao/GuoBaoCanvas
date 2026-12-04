@@ -1749,7 +1749,7 @@ function shotPanel(s) {
       <div class="field" style="margin-top:8px"><label>整段提示词 · 原样发给模型</label>
         <textarea data-role="video.raw_prompt" placeholder="${esc(RAW_PROMPT_PLACEHOLDER)}">${esc(vid.raw_prompt || '')}</textarea>
         ${tokChips('video.raw_prompt')}
-        <div class="meta">写法见 <a href="/doc/help#2-2-多参考图-ref2va-六段式" target="_blank" style="color:var(--accent)">帮助文档 · 2.2 多参考图</a>六项怎么写、整段怎么用</div></div>
+        <div class="meta">写法见 <a href="/doc/help#3-1-整段写和分段写的关系" target="_blank" style="color:var(--accent)">帮助文档 · 整段写和分段写</a>，两者二选一</div></div>
     </details>
     <details id="segBox" ${S.segOpen ? 'open' : ''} style="margin:0 0 12px;border:1px solid var(--line);border-left:4px solid #4a6d8c;border-radius:6px;padding:10px 12px;background:var(--panel2)">
       <summary style="cursor:pointer;color:#9fc4e0;font-size:13px;font-weight:600;line-height:1.5">分段写 —— 一项一项填，下面六项</summary>
@@ -1758,8 +1758,8 @@ function shotPanel(s) {
     <div class="field"><label style="display:flex;justify-content:space-between;align-items:center">
       <span>① 谁、在哪${helpIcon('video.subject_definitions')}</span></label>
       <textarea data-role="video.subject_definitions" placeholder="${esc(SUBJ_DEF_PLACEHOLDER)}">${esc(vid.subject_definitions || '')}</textarea>
-      <div class="meta">勾选上面的角色 / 场景会自动写好，直接用；要补参考图里没有的东西，见
-        <a href="/doc/help#2-2-1-细化主体定义" target="_blank" style="color:var(--accent)">帮助文档 · 2.2.1 细化主体定义</a></div></div>
+      <div class="meta">勾选上面的角色 / 场景会自动写好，直接用；要补图里没有的内容，见
+        <a href="/doc/help#3-2-主体定义" target="_blank" style="color:var(--accent)">帮助文档 · 主体定义</a></div></div>
     <div class="field"><div style="display:flex;justify-content:space-between;align-items:center">
       <span>② 这一段发生什么${helpIcon('video.summary')}</span>
       </div>
