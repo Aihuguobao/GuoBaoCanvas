@@ -43,6 +43,9 @@ DEFAULT_MODELS = {
     # MiniMax H3 —— 出片。unet 与 turbo LoRA 由 object_info 关键词自动匹配，
     # 这里只配顺序敏感、名字写死的那三个（文本编码器 + 两个 VAE）。
     "h3_clip": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+    # NVFP4 只有 50 系有硬件支持；40 系及更老用这份 int8 量化，否则提示词等于没读进去。
+    # 默认由 core.encoders 按显卡决定，界面上可单镜/单项目覆盖。
+    "h3_clip_int8": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
     "h3_video_vae": "minimax_h3_video_vae_int8_convrot.safetensors",
     "h3_audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
     # 8 GB 低显存方案（社区实测）：W4A8 主模型 + 4B 编码器 + ClipProj 矩阵。
@@ -57,7 +60,8 @@ MODEL_SUBDIR = {
     "krea2_unet": "diffusion_models", "krea2_clip": "text_encoders", "krea2_vae": "vae",
     "qwen_edit_unet": "diffusion_models", "qwen_edit_clip": "text_encoders",
     "qwen_edit_vae": "vae", "qwen_lora_angles": "loras", "qwen_lora_lightning": "loras",
-    "h3_clip": "text_encoders", "h3_video_vae": "vae", "h3_audio_vae": "vae",
+    "h3_clip": "text_encoders", "h3_clip_int8": "text_encoders",
+    "h3_video_vae": "vae", "h3_audio_vae": "vae",
     "w4a8_unet": "diffusion_models", "w4a8_clip": "text_encoders", "w4a8_proj": "clip_projections",
 }
 

@@ -39,7 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT = os.path.dirname(HERE)
 sys.path.insert(0, AGENT)
 
-from core import refsheet, comfy, engines, graphs, progress as progress_mod, llm, media, multiview, prompts, refs as refs_mod, scenes as scene_defs, settings, sheets as sheet_defs, store, vocab  # noqa: E402
+from core import refsheet, comfy, encoders, engines, graphs, progress as progress_mod, llm, media, multiview, prompts, refs as refs_mod, scenes as scene_defs, settings, sheets as sheet_defs, store, vocab  # noqa: E402
 from core import keyframe_krea2 as krea2_kf  # noqa: E402
 from core.edit_graph import krea2_edit  # noqa: E402
 
@@ -149,6 +149,12 @@ async def no_store_static(request, call_next):
 
 APP_NAME = "GuoBaoCanvas · 短剧画布"
 APP_REPO = "https://github.com/Aihuguobao/GuoBaoCanvas"
+# 对外说的版本号：发布后按 V0.1 / V0.2 …递增，改动写进 CHANGELOG.md。
+# git 短哈希是另一码事——它说明「这台机器有没有拉到最新」，不用来对外报版本。
+# 写更新记录的规矩（别写进 CHANGELOG.md 本身，那份是给用户看的）：
+#   仓库根 CHANGELOG.md 追加一节，标题 `## V0.2 · 2026-12-07`，正文只写用户能看懂的
+#   改动和修复；不写代码路径、不写维护者怎么做、不写实测耗时。
+APP_VERSION = "0.2"
 AUDIT_LOG = os.path.join(AGENT, "out", "audit.log")
 
 
@@ -297,12 +303,37 @@ def app_update():
         return {"ok": False, "log": f"{type(exc).__name__}: {exc}", "version": _app_version()}
 
 
+@app.get("/api/h3/encoder")
+def h3_encoder():
+    """H3 文本编码器：检测到的显卡、自动档落在哪一档、两份文件各自装没装。
+
+    界面上「视频」面板用它显示默认值和可用项；出片时真正选哪份由 core.encoders 决定，
+    按「镜头 video.text_encoder > 项目 video_text_encoder > 自动（按显卡）」。
+    """
+    return encoders.report()
+
+
+@app.get("/api/changelog")
+def changelog():
+    """标题栏点版本号弹出的更新记录：把仓库根的 CHANGELOG.md 渲染成 HTML。
+
+    放在接口里而不是让前端自己读文件：静态目录只挂了 canvas/web，仓库根的文件取不到。
+    """
+    path = os.path.join(AGENT, "CHANGELOG.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return {"version": APP_VERSION, "html": "<p>没有找到 CHANGELOG.md</p>"}
+    return {"version": APP_VERSION, "html": _md_to_html(text)}
+
+
 @app.get("/api/version")
 def app_version():
     local = _app_version()
     remote, ahead = _remote_state(local)
-    return {"app": APP_NAME, "repo": APP_REPO, "version": local,
-            "remote": remote, "newer": bool(ahead)}
+    return {"app": APP_NAME, "app_version": APP_VERSION, "repo": APP_REPO,
+            "version": local, "remote": remote, "newer": bool(ahead)}
 
 
 def _app_version() -> str:
@@ -1296,13 +1327,19 @@ MODEL_DOC = {
                          "fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA", "qwen-image-edit-2511-multiple-angles-lora.safetensors"),
     "qwen_lora_lightning": ("loras", "Qwen-Edit 4 步加速 LoRA",
                             "lightx2v/Qwen-Image-Edit-2511-Lightning", "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"),
-    "h3_clip": ("text_encoders", "H3 文本编码器",
+    "h3_clip": ("text_encoders", "H3 文本编码器（50 系用 NVFP4，40 系及更老用 int8）",
                 "Comfy-Org/MiniMax-H3", "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"),
+    "h3_clip_int8": ("text_encoders", "H3 文本编码器 · int8 convrot（40 系及更老，和上一条二选一）",
+                     "", ""),
     "h3_video_vae": ("vae", "H3 视频 VAE",
                      "Kijai/MiniMax-H3-experimental", "minimax_h3_video_vae_int8_convrot.safetensors"),
     "h3_audio_vae": ("vae", "H3 音频 VAE",
                      "Comfy-Org/MiniMax-H3", "vae/minimax_h3_audio_vae_fp32.safetensors"),
 }
+
+# 二选一的权重：两条里装了一条就算齐。哪个真正参与出片由 core.encoders 按显卡决定。
+# 体检不在这里做选择——40 系机器上只装 int8 是完全合法的，不能因此弹「缺模型」。
+MODEL_ALTS = {"h3_clip": "h3_clip_int8", "h3_clip_int8": "h3_clip"}
 
 # 可选权重：缺了不影响画布主流程，只是「生成多角度 / 生成组 / 场景去人」这几个按钮用不了。
 # 两处行为都按这份清单走：
@@ -1448,7 +1485,7 @@ def _build_info() -> dict:
         built = time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(__file__)))
     except OSError:
         built = ""
-    return {"commit": commit, "built": built}
+    return {"commit": commit, "built": built, "app_version": APP_VERSION}
 
 
 @app.post("/api/env/install/sage")
@@ -1554,20 +1591,38 @@ def env_check():
                     exist, real_dir = True, d
                     where = d
                     break
+        # 二选一的编码器：另一条装了也算齐（50 系只装 nvfp4、40 系只装 int8 都合法）
+        _alt_key = MODEL_ALTS.get(key, "")
+        _used = fn
+        if not exist and _alt_key:
+            _alt_fn = settings.model(_alt_key)
+            _alt_loader = MODEL_LOADER.get(_alt_key, loader)
+            _alt_names = avail.get(_alt_loader)
+            if _alt_names is not None and _alt_fn in _alt_names:
+                exist, where, _used = True, _alt_loader, _alt_fn
+                for d in settings.model_dirs(subdir):
+                    if os.path.isfile(os.path.join(d, _alt_fn)):
+                        real_dir, where = d, d
+                        break
+            if not exist:
+                for d in settings.model_dirs(subdir):
+                    if os.path.isfile(os.path.join(d, _alt_fn)):
+                        exist, real_dir, where, _used = True, d, d, _alt_fn
+                        break
         gb = 0.0
         if real_dir:
             try:
-                gb = round(os.path.getsize(os.path.join(real_dir, fn)) / 2**30, 2)
+                gb = round(os.path.getsize(os.path.join(real_dir, _used)) / 2**30, 2)
             except OSError:
                 gb = 0.0
         elif exist and root:
-            p = os.path.join(root, "models", subdir, fn)
+            p = os.path.join(root, "models", subdir, _used)
             try:
                 gb = round(os.path.getsize(p) / 2**30, 2)
             except OSError:
                 gb = 0.0
         models.append({
-            "key": key, "file": fn, "subdir": subdir, "note": desc,
+            "key": key, "file": fn, "file_used": _used, "subdir": subdir, "note": desc,
             "exist": exist, "gb": gb, "where": where,
             "override": key in (settings.load().get("models") or {}),
             **_hf_urls(repo, path),
@@ -1657,6 +1712,15 @@ def env_check():
                 sage["error"] = f"{type(exc).__name__}: {exc}"
 
     miss_models = [m for m in models if not m["exist"] and m["key"] not in OPTIONAL_MODELS]
+    # 二选一的编码器两条都没装时只算一项，别在提示里报「缺 2 个」
+    _seen_pairs, _dedup = set(), []
+    for _m in miss_models:
+        _pair = frozenset((_m["key"], MODEL_ALTS.get(_m["key"], _m["key"])))
+        if _pair in _seen_pairs:
+            continue
+        _seen_pairs.add(_pair)
+        _dedup.append(_m)
+    miss_models = _dedup
     miss_optional = [m for m in models if not m["exist"] and m["key"] in OPTIONAL_MODELS]
     # 只有"在线但查不到"才算缺；离线导致的一律不算
     miss_nodes = [n for n in nodes if not n["found"] and not n["unknown"]]
@@ -2163,9 +2227,27 @@ def _md_to_html(text: str) -> str:
         elif ln.strip() == "":
             out.append("")
         elif ln.startswith("- ") or _re.match(r"^\d+\.\s", ln):
-            out.append("<div>" + inline(ln) + "</div>")
+            # 连续的条目合成一个 <ul>：以前一条一行 <div>- 文字</div>，
+            # 破折号会原样显示出来，列表看着像没渲染
+            items = []
+            while i < len(lines) and (lines[i].startswith("- ") or _re.match(r"^\d+\.\s", lines[i])):
+                item = _re.sub(r"^(?:- |\d+\.\s+)", "", lines[i])
+                items.append("<li>" + inline(item) + "</li>")
+                i += 1
+            out.append("<ul>" + "".join(items) + "</ul>")
+            continue
         else:
-            out.append("<p>" + inline(ln) + "</p>")
+            # 普通段落：连续普通行合成一个 <p>（Markdown 的换行不换段）。
+            # 以前一行一个 <p>，源文件里折过行的句子会被切成两段，
+            # 跨行的 **粗体** 也就永远配不上对了。
+            para = [ln]
+            i += 1
+            while i < len(lines) and lines[i].strip() and not _re.match(
+                    r"^(- |\d+\.\s|#{1,6}\s|>|\||```|---)", lines[i]):
+                para.append(lines[i])
+                i += 1
+            out.append("<p>" + inline(" ".join(x.strip() for x in para)) + "</p>")
+            continue
         i += 1
     return "\n".join(out)
 
@@ -2613,7 +2695,7 @@ def main() -> int:
     ap.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args()
     print(f"{APP_NAME} → http://{a.host}:{a.port}", flush=True)
-    print(f"来源 {APP_REPO} · 版本 {_app_version() or '-'}", flush=True)
+    print(f"来源 {APP_REPO} · 版本 V{APP_VERSION}（{_app_version() or '-'}）", flush=True)
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
     return 0
 

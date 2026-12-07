@@ -367,10 +367,19 @@ async function boot() {
   setInterval(tickProgress, 2000)
   bindStopButton()
   await preflightEnv()
+  // 标题栏的对外版本号（V0.2 这种）：读不到就留空，不挡启动
+  try {
+    const v = await api('/api/version')
+    const tag = $('verTag')
+    if (tag && v.app_version) tag.textContent = 'V' + v.app_version
+  } catch (e) { /* 版本号只用来显示，取不到不影响用 */ }
   const eps = await api('/api/episodes')
   try { S.vocab = await api('/api/vocab') } catch (e) { S.vocab = null }
   try { S.styles = await api('/api/styles') } catch (e) { S.styles = [] }
   try { S.engines = await api('/api/engines') } catch (e) { S.engines = [] }
+  // H3 文本编码器：nvfp4 只有 50 系能读，40 系及更老要 int8。
+  // 这里只取「检测到哪块卡、自动档落在哪」给界面显示默认值，真正的选择在出片时由后端做。
+  try { S.enc = await api('/api/h3/encoder') } catch (e) { S.enc = null }
   S.cameras = {}
   for (const id of ['h3ref']) {
     try { S.cameras[id] = await api('/api/cameras/' + id) } catch (e) { S.cameras[id] = [] }
@@ -1587,11 +1596,28 @@ function shotPanel(s) {
   // 只影响出片的三个设置（模型档位 / 调色 / 提速）。
   // 首帧页签里它们要塞进「② 用这张图出视频」绿框，Ref2VA 页签留在原位，所以抽出来复用。
   const _proj = S.data.project || {}
+  // H3 文本编码器：NVFP4 只有 50 系（Blackwell）能正确解，40 系及更老用它会整段跑偏
+  // （画面和提示词无关、一条片切出十几个镜头）。自动档按显卡走，下面下拉可单镜覆盖。
+  const _enc = S.enc || null
+  const _encFiles = (_enc && _enc.files) || {}
+  const _encAuto = _enc ? (_enc.auto === 'nvfp4' ? 'NVFP4' : 'int8 convrot') : '按显卡'
+  const _encWhere = _enc ? (_enc.series ? ('RTX ' + _enc.series + ' 系') : (_enc.device || '显卡未知')) : ''
+  const _encAutoText = _encWhere ? `${_encAuto} · ${_encWhere}` : _encAuto
+  const _encMissing = (k) => (_encFiles[k] && _encFiles[k].ok === false) ? ' · 未安装' : ''
+  const _encNote = 'NVFP4 只有 50 系能正确解码，40 系及更老会读出乱码：画面跟提示词对不上、一条片切很多镜。'
+    + '两份都装了时「自动」按显卡挑，正常情况不用动这里。'
   const videoOnlySettings = `<div class="field"><label>出片模型档位</label>
       <select data-role="project.model_tier">
         <option value="default"${(_proj.model_tier || 'default') === 'default' ? ' selected' : ''}>标准 · 上面选的模型，需要 ≥16 GB 显存</option>
         <option value="w4a8"${_proj.model_tier === 'w4a8' ? ' selected' : ''}>显存不够时用 · 8G 显卡能跑，出图小一点</option>
       </select></div>
+    <div class="field"><label>H3 文本编码器</label>
+      <select data-role="video.text_encoder">
+        <option value=""${!vid.text_encoder ? ' selected' : ''}>自动 · ${esc(_encAutoText)}</option>
+        <option value="int8"${vid.text_encoder === 'int8' ? ' selected' : ''}>int8 convrot · 40 系及更老${_encMissing('int8')}</option>
+        <option value="nvfp4"${vid.text_encoder === 'nvfp4' ? ' selected' : ''}>NVFP4 · 只有 50 系${_encMissing('nvfp4')}</option>
+      </select>
+      <div class="meta">${esc(_encNote)}</div></div>
     <div class="field"><label>电影感调色${helpIcon('project.grade')}</label>
       <select data-role="project.grade">
         <option value=""${!_proj.grade ? ' selected' : ''}>关 · 原片直出</option>
@@ -2616,7 +2642,7 @@ async function pollVideo(jobId) {
 let revTimer = null
 let revSeen = ''
 function anyModalOpen() {
-  return ['modal', 'setModal', 'askModal', 'filmModal', 'genModal', 'imgModal', 'playModal', 'zoomModal']
+  return ['modal', 'setModal', 'askModal', 'filmModal', 'genModal', 'imgModal', 'playModal', 'zoomModal', 'logModal']
     .some((id) => { const el = $(id); return el && !el.classList.contains('hidden') })
 }
 function typingNow() {
@@ -3074,6 +3100,21 @@ function showModal(title, body, foot) {
 }
 $('modalClose').onclick = () => $('modal').classList.add('hidden')
 $('modal').onclick = (e) => { if (e.target.id === 'modal') $('modal').classList.add('hidden') }
+
+// 标题栏的版本号：点一下看更新记录（渲染后的 CHANGELOG.md）
+$('verTag').onclick = async () => {
+  const box = $('logBody')
+  box.innerHTML = '<p>读取更新记录…</p>'
+  $('logModal').classList.remove('hidden')
+  try {
+    const r = await api('/api/changelog')
+    box.innerHTML = r.html || '<p>更新记录是空的</p>'
+  } catch (e) {
+    box.innerHTML = '<p>读取更新记录失败：' + esc(String(e.message || e)) + '</p>'
+  }
+}
+$('logClose').onclick = () => $('logModal').classList.add('hidden')
+$('logModal').onclick = (e) => { if (e.target.id === 'logModal') $('logModal').classList.add('hidden') }
 
 // ---------------------------------------------------------------- 视频播放器
 // 卡片里的预览是静音的自动循环，听声音得单独开一个播放器。
@@ -3579,7 +3620,8 @@ function renderEnvReport(r) {
   const tag = srcTag ? ` <span style="opacity:.6">[${esc(srcTag)}]</span>` : ''
   const parts = []
   if (r.build) {
-    parts.push(row('画布版本', (r.build.commit || '非 git 安装') + (r.build.built ? ' · ' + r.build.built + ' 更新' : ''), '', true))
+    parts.push(row('画布版本', (r.build.app_version ? 'V' + r.build.app_version + ' · ' : '')
+      + (r.build.commit || '非 git 安装') + (r.build.built ? ' · ' + r.build.built + ' 更新' : ''), '', true))
   }
   if (r.root) {
     parts.push(`<div style="margin:2px 0">✔ <b>目录</b>${tag} ${esc(r.root)}`

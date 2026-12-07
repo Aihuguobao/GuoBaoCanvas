@@ -7,7 +7,7 @@ import os
 import shutil
 import time
 
-from core import comfy, graphs, media, prompts, store
+from core import comfy, encoders, graphs, media, prompts, store
 
 CLIP_DIR = "canvas/video"   # 画布出的片统一进 output\canvas\，和我脚本跑的 output\runs\ 分开
 ENGINE_NAME = {"h3": "MiniMax H3 · FL2VA", "h3ref": "MiniMax H3 · Ref2VA"}
@@ -341,6 +341,14 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
         shot["video"] = _v
         beats = [prompts.expand_refs(b, _refs) for b in beats]
 
+    # 文本编码器：nvfp4 只有 50 系能读对，40 系及更老要换 int8（否则内容整段跑偏）。
+    # 单镜 video.text_encoder > 项目 video_text_encoder > 自动（按显卡）。
+    _enc_choice = str((shot.get("video") or {}).get("text_encoder")
+                      or proj.get("video_text_encoder") or "").strip().lower()
+    _enc_file = encoders.for_shot(shot, proj)
+    print(f"  文本编码器：{_enc_file or '（模板默认）'}"
+          + ("（自动：按显卡）" if _enc_choice not in ("nvfp4", "int8") else ""), flush=True)
+
     if engine == "h3":
         st0 = shot.get("state") or {}
         # 尾帧锚点只认用户显式给的 tail_frame。
@@ -402,7 +410,7 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
                           seed=seed, prefix=prefix, last_image=last,
                           steps=int((shot.get("video") or {}).get("steps") or 8),
                           sage=_sage, control_video=_ctrl, control_mode=_ctrl_mode,
-                          control_strength=_ctrl_strength)
+                          control_strength=_ctrl_strength, text_encoder=_enc_file)
     elif engine == "h3ref":
         # Ref2VA：角色主参考 + 场景参考一起喂，提示词用 <Picture N> 指代
         refs = _shot_refs(ep, shot)
@@ -548,7 +556,8 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
                               interpolate=bool(_vcfg.get("interpolate")),
                               crf=int(_vcfg.get("crf") or 14), sage=_sage,
                               control_video=_ctrl, control_mode=_ctrl_mode,
-                              control_strength=_ctrl_strength, model=_model)
+                              control_strength=_ctrl_strength, model=_model,
+                              text_encoder=_enc_file)
     else:
         raise ValueError(f"未知引擎 {engine}，可选 h3 / h3ref")
 

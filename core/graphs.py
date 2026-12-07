@@ -246,6 +246,7 @@ def h3_ref(*, ref_images: list[str], prompt: str, seconds: float, width: int, he
            interpolate: bool = False, crf: int = 14, sage: str = "auto",
            control_video: str = "", control_mode: str = "pose",
            control_strength: float = 1.0, model: str = "",
+           text_encoder: str = "",
            lowvram: bool = False) -> dict:
     """Ref2VA：多参考图 → 音视频。
 
@@ -359,6 +360,12 @@ def h3_ref(*, ref_images: list[str], prompt: str, seconds: float, width: int, he
             print("  ⚠ 没装 ref2v turbo LoRA，已摘 LoRA 节点（画质会差）")
     if not steps:
         steps = 8
+
+    # 文本编码器：nvfp4 只有 50 系（Blackwell）能正确解出来，40 系及更老会静默出废片
+    # （画面与提示词无关、一条片切出十几个镜头）。由 core.encoders 按显卡选好传进来。
+    # W4A8 档自己把 CLIPLoader 换成了 4B + ClipProj，不能覆盖。
+    if text_encoder and not lowvram:
+        set_inputs(g, "CLIPLoader", clip_name=text_encoder)
 
     # 实测结论（ECC 仿射测量，同提示词同种子同背景）：
     #   turbo LoRA 强度 1.0 -> 横移 244~267 px；0.6 -> 52 px（推近 7.7%）
@@ -643,7 +650,7 @@ def h3_ref_frames(seconds: float) -> int:
 def h3(*, first_image: str, prompt: str, seconds: float, width: int, height: int,
        seed: int, prefix: str, steps: int = 8, last_image: str = "",
        sage: str = "auto", control_video: str = "", control_mode: str = "pose",
-       control_strength: float = 1.0) -> dict:
+       control_strength: float = 1.0, text_encoder: str = "") -> dict:
     g = load("h3")
     first_id = find(g, "LoadImage")[0]
     g[first_id]["inputs"]["image"] = first_image
@@ -655,6 +662,9 @@ def h3(*, first_image: str, prompt: str, seconds: float, width: int, height: int
     set_inputs(g, "RandomNoise", noise_seed=int(seed))
     set_inputs(g, "BasicScheduler", steps=int(steps))
     set_inputs(g, "SaveVideo", filename_prefix=prefix)
+    # 文本编码器：同 h3_ref，40 系及更老必须换 int8，nvfp4 只有 50 系能读。
+    if text_encoder:
+        set_inputs(g, "CLIPLoader", clip_name=text_encoder)
     if int(steps) > 12:
         # 和 h3_ref 一致：步数远超 turbo 训练档时摘掉 LoRA，走原生采样
         _drop_lora(g)

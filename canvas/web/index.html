@@ -15,7 +15,7 @@
 </head>
 <body>
 <header id="bar">
-  <div class="brand">GuoBaoCanvas · 短剧画布</div>
+  <div class="brand">GuoBaoCanvas · 短剧画布<span id="verTag" class="ver" title="对外版本号，见仓库根目录 CHANGELOG.md"></span></div>
   <select id="epSelect"></select>
   <div id="stat" class="stat"></div>
   <div class="spacer"></div>
@@ -73,6 +73,12 @@
     <div class="modal-head"><span id="modalTitle"></span><button id="modalClose" class="ghost">关闭</button></div>
     <pre id="modalBody"></pre>
     <div id="modalFoot" class="meta"></div>
+  </div>
+</div>
+<div id="logModal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><span>更新记录</span><button id="logClose" class="ghost">关闭</button></div>
+    <div id="logBody" class="log-body"></div>
   </div>
 </div>
 
