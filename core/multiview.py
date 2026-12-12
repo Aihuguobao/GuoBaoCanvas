@@ -167,6 +167,107 @@ def build(ref_filename: str, prompts: list[tuple[str, str]], *, seed: int = 0,
     return g
 
 
+# ---------------------------------------------------------------- 场景多视角（Qwen-Edit 2511 + 多角度 LoRA）
+
+# 接线照抄 fal 官方工作流。三条硬依赖，少一条机位就不会变：
+#   1. 提示词必须是 `<sks> 方位角 俯仰 距离` 句式；
+#   2. 多角度 LoRA 和 Lightning 4 步 LoRA 必须同时叠；
+#   3. 必须有 ModelSamplingAuraFlow shift=3.1 —— 这是编辑强度的总开关。
+#
+# 和上面 `build` 的区别：`build` 是角色三视图那套（多分支 + 输出回缩到源图尺寸），
+# 提示词加"纯灰底"；这里给场景用：参考图是整间房子，要保住里面所有东西的位置和光线，
+# 所以用 fal 原版接线，`reference_latents_method` 写 `index_timestep_zero`（源图当第 0 步的参考 latent）。
+ANGLE_ZH = {
+    "front": "正面", "front_right": "右前", "right": "右侧", "back_right": "右后",
+    "back": "背面", "back_left": "左后", "left": "左侧", "front_left": "左前",
+}
+# 场景换机位时唯一要守住的东西：内容 / 位置 / 光线都不许动。
+SCENE_ANGLE_EXTRA = "保持画面中所有内容的状态、位置以及光线氛围不变"
+# 默认四个正交机位：够对位，也不至于一上来就跑 8 张。
+SCENE_ANGLES_DEFAULT = ["front", "right", "back", "left"]
+
+# 这三张表是脚本原文的词，不是上面 AZIMUTH / ELEVATION / DISTANCE 那三张：
+# 句式是 f"<sks> {azimuth} view {elevation} shot {distance} shot"，
+# 所以 close-up 后面也得跟一个 shot，附加描述用中文逗号接 —— 一个字都别改。
+SCENE_AZIMUTH = {
+    "front": "front", "front_right": "front-right quarter", "right": "right side",
+    "back_right": "back-right quarter", "back": "back", "back_left": "back-left quarter",
+    "left": "left side", "front_left": "front-left quarter",
+}
+SCENE_ELEVATION = {"low": "low-angle", "eye": "eye-level", "elevated": "elevated",
+                   "high": "high-angle"}
+SCENE_DISTANCE = {"close": "close-up", "medium": "medium", "wide": "wide"}
+
+
+def scene_angle_prompt(azimuth: str = "front", elevation: str = "eye", distance: str = "medium",
+                       extra: str = SCENE_ANGLE_EXTRA) -> str:
+    """拼 `<sks> 方位 view 俯仰 shot 距离 shot，附加描述`（fal 官方工作流的固定句式）。"""
+    p = (f"<sks> {SCENE_AZIMUTH.get(azimuth, azimuth)} view "
+         f"{SCENE_ELEVATION.get(elevation, elevation)} shot "
+         f"{SCENE_DISTANCE.get(distance, distance)} shot")
+    if str(extra or "").strip():
+        p += "，" + str(extra).strip()
+    return p
+
+
+def build_scene_angles(ref_filename: str, prompts: list[tuple[str, str]], *, seed: int = 0,
+                       steps: int = 4, cfg: float = 1.0, angle_strength: float = 1.0,
+                       lightning_strength: float = 1.0, shift: float = 3.1,
+                       prefix: str = "canvas/scene_angles", save_prefix: str = "") -> dict:
+    """一张场景图 → N 个机位，一次提交跑完（model/clip/vae/latent 全共享）。
+
+    prompts: [(方位, 提示词)]，每个方位一条分支、只换提示词。
+    输出分辨率由 FluxKontextImageScale 归一（约 1MP，竖图 832×1248、横图 1392×752），
+    这是 LoRA 训练时的尺度，别在后面再缩回项目尺寸，缩了机位会跑。
+    """
+    if not prompts:
+        raise ValueError("至少要一个机位")
+    g: dict = {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": UNET, "weight_dtype": "default"}},
+        "2": {"class_type": "LoraLoaderModelOnly",
+              "inputs": {"model": ["1", 0], "lora_name": LORA_ANGLES,
+                         "strength_model": float(angle_strength)}},
+        "3": {"class_type": "LoraLoaderModelOnly",
+              "inputs": {"model": ["2", 0], "lora_name": LORA_LIGHTNING,
+                         "strength_model": float(lightning_strength)}},
+        "4": {"class_type": "ModelSamplingAuraFlow",
+              "inputs": {"model": ["3", 0], "shift": float(shift)}},
+        "5": {"class_type": "CFGNorm", "inputs": {"model": ["4", 0], "strength": 1.0}},
+        "6": {"class_type": "CLIPLoader",
+              "inputs": {"clip_name": CLIP, "type": "qwen_image", "device": "default"}},
+        "7": {"class_type": "VAELoader", "inputs": {"vae_name": VAE}},
+        "8": {"class_type": "LoadImage", "inputs": {"image": ref_filename}},
+        "9": {"class_type": "FluxKontextImageScale", "inputs": {"image": ["8", 0]}},
+        "10": {"class_type": "VAEEncode", "inputs": {"pixels": ["9", 0], "vae": ["7", 0]}},
+        # 负向：空提示词，但同样要过参考图编码（fal 原图里就是这么接的）
+        "12": {"class_type": "TextEncodeQwenImageEditPlus",
+               "inputs": {"clip": ["6", 0], "vae": ["7", 0], "image1": ["9", 0], "prompt": ""}},
+        "13": {"class_type": "FluxKontextMultiReferenceLatentMethod",
+               "inputs": {"conditioning": ["12", 0],
+                          "reference_latents_method": "index_timestep_zero"}},
+    }
+    for i, (label, prompt) in enumerate(prompts):
+        base = 100 + i * 10
+        enc, ref, ks, dec, save = (str(base + k) for k in range(5))
+        g[enc] = {"class_type": "TextEncodeQwenImageEditPlus",
+                  "inputs": {"clip": ["6", 0], "vae": ["7", 0], "image1": ["9", 0],
+                             "prompt": prompt}}
+        g[ref] = {"class_type": "FluxKontextMultiReferenceLatentMethod",
+                  "inputs": {"conditioning": [enc, 0],
+                             "reference_latents_method": "index_timestep_zero"}}
+        g[ks] = {"class_type": "KSampler",
+                 # 每个机位用**同一颗**种子：同种子 + 只换提示词，几张才是一次换机位的几个方位。
+                 "inputs": {"model": ["5", 0], "positive": [ref, 0], "negative": ["13", 0],
+                            "latent_image": ["10", 0], "seed": int(seed),
+                            "steps": int(steps), "cfg": float(cfg),
+                            "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}}
+        g[dec] = {"class_type": "VAEDecode", "inputs": {"samples": [ks, 0], "vae": ["7", 0]}}
+        g[save] = {"class_type": "SaveImage",
+                   "inputs": {"images": [dec, 0],
+                              "filename_prefix": f"{prefix}/{save_prefix or ''}{i:02d}_{label}"}}
+    return g
+
+
 # ---------------------------------------------------------------- 四视角参考表（sheet）
 
 # 这个 LoRA 把一张参考图转成「脸特写 + 正面 + 侧面 + 背面」四格参考表。

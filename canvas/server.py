@@ -61,6 +61,17 @@ class BundleBody(BaseModel):
     full_body: bool = True
     tile: bool = True          # True=生成后统一排版成 832x1248（D 方案），False=保留原图比例（C 方案）
 
+
+class SceneAnglesBody(BaseModel):
+    # path 不填就用场景卡自己的主参考；填了可以拿任意一张图（比如空镜）换机位
+    path: str = ""
+    angles: list[str] = []        # 空 = SCENE_ANGLES_DEFAULT（正面/右侧/背面/左侧）
+    elevation: str = "eye"        # multiview.ELEVATION
+    distance: str = "medium"      # multiview.DISTANCE
+    extra: str = "保持画面中所有内容的状态、位置以及光线氛围不变"
+    seed: int = 0
+
+
 def _allowed_roots() -> list[str]:
     """允许读写的目录：本工程产物 + 当前 ComfyUI 的 input/output（跟着设置走）。"""
     roots = [os.path.join(AGENT, "projects"), os.path.join(AGENT, "out"),
@@ -1317,7 +1328,7 @@ MODEL_DOC = {
                    "Comfy-Org/Krea-2", "text_encoders/qwen3vl_4b_fp8_scaled.safetensors"),
     "krea2_vae": ("vae", "Krea2 / Qwen-Edit 共用 VAE",
                   "Comfy-Org/Krea-2", "vae/qwen_image_vae.safetensors"),
-    "qwen_edit_unet": ("diffusion_models", "Qwen-Image-Edit 2511：多角度三视图 / 场景去人",
+    "qwen_edit_unet": ("diffusion_models", "Qwen-Image-Edit 2511：场景多视角 / 多角度三视图 / 场景去人",
                        "Comfy-Org/Qwen-Image-Edit", "split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors"),
     "qwen_edit_clip": ("text_encoders", "Qwen-Image-Edit 文本编码器",
                        "Comfy-Org/HunyuanVideo_1.5_repackaged", "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors"),
@@ -1350,6 +1361,11 @@ OPTIONAL_MODELS = {
     "qwen_edit_unet", "qwen_edit_clip", "qwen_edit_vae",
     "qwen_lora_angles", "qwen_lora_lightning",
 }
+
+# 场景多视角（Qwen-Edit 2511 那套）要的权重，单独列一条体检条目：
+# 五个缺一个这个功能就点不了，所以体检里要能一眼看出少哪几个文件。
+SCENE_ANGLE_MODELS = ("qwen_edit_unet", "qwen_edit_clip", "qwen_edit_vae",
+                      "qwen_lora_angles", "qwen_lora_lightning")
 
 
 # 低配档只剩 W4A8 一条：主模型换 W4A8、文本编码器换 4B + ClipProj 投影。
@@ -1722,6 +1738,15 @@ def env_check():
         _dedup.append(_m)
     miss_models = _dedup
     miss_optional = [m for m in models if not m["exist"] and m["key"] in OPTIONAL_MODELS]
+    # 场景多视角这一条单独给一遍：它是完整的一条功能链路（模型 + 两个 LoRA），
+    # 缺哪个文件就直接说哪个，前端据此把「生成多视角」按钮灰掉。
+    _by_key = {m["key"]: m for m in models}
+    scene_angle_items = [dict(_by_key[k]) for k in SCENE_ANGLE_MODELS if k in _by_key]
+    scene_angles = {
+        "ready": bool(scene_angle_items) and all(x["exist"] for x in scene_angle_items),
+        "items": scene_angle_items,
+        "missing": [x["key"] for x in scene_angle_items if not x["exist"]],
+    }
     # 只有"在线但查不到"才算缺；离线导致的一律不算
     miss_nodes = [n for n in nodes if not n["found"] and not n["unknown"]]
     miss_nodes_req = [n for n in miss_nodes if n["required"]]
@@ -1740,7 +1765,9 @@ def env_check():
         hint = "可以出片"
     # 可选权重缺失：不影响「能不能用」，只说清少哪几个按钮，不吓人
     if miss_optional:
-        hint += f"（可选：多角度/去人那套缺 {len(miss_optional)} 个文件，相关按钮已隐藏）"
+        hint += f"（可选：改图那套缺 {len(miss_optional)} 个文件，相关按钮已隐藏 / 灰掉）"
+    if not scene_angles["ready"]:
+        hint += f"（场景多视角缺 {len(scene_angles['missing'])} 个权重，这一项用不了）"
     if vram and vram.get("total_gb", 99) < 12:
         hint += f"（显存 {vram['total_gb']} GB 偏低，出片可能 OOM，见 README）"
     return {
@@ -1755,6 +1782,7 @@ def env_check():
                                  if miss_optional else ""),
         "nodes": nodes, "nodes_missing": [n["name"] for n in miss_nodes],
         "nodes_checked": online,
+        "scene_angles": scene_angles,
         "h3": {"unet": h3_unet, "lora": h3_lora},
         "h3_missing": h3_missing,
         "lowvram": lowvram,
@@ -1855,6 +1883,79 @@ def gen_scene_plate(ep: str, sid: str, body: dict):
             return {"ok": True, "path": dst, "prompt": prompt, "seed": seed,
                     "set_as_ref": sc.get("ref") == dst, "scene": sc}
     raise HTTPException(status_code=404, detail=f"没有场景 {sid}")
+
+
+@app.post("/api/scene/{ep}/{sid}/angles")
+def gen_scene_angles(ep: str, sid: str, body: SceneAnglesBody):
+    """场景多视角：一张场景图换 N 个机位，**每个机位落成一张独立的场景卡**。
+
+    接线和提示词句式照抄 fal 官方工作流，实现在 `multiview.build_scene_angles`。
+    生成出来的卡（名字 = 原名 · 方位）在主参考上就是那张机位图，
+    镜头里勾哪张用哪张 —— 一个镜头想正反打就同时勾正面和背面两张卡。
+    """
+    data = store.read(ep, "scenes", {"scenes": []})
+    sc = next((x for x in data["scenes"] if x.get("id") == sid), None)
+    if not sc:
+        raise HTTPException(status_code=404, detail=f"没有场景 {sid}")
+    src = (body.path or sc.get("ref") or "").strip()
+    if not src or not os.path.isfile(src):
+        raise HTTPException(status_code=400,
+                            detail="这个场景还没有图：先「上传并设为主参考」或者造一张空镜")
+
+    known = list(multiview.AZIMUTH)
+    angles = [str(a).strip() for a in (body.angles or multiview.SCENE_ANGLES_DEFAULT) if str(a).strip()]
+    bad = [a for a in angles if a not in known]
+    if bad:
+        raise HTTPException(status_code=400,
+                            detail=f"没有这个机位：{', '.join(bad)}；可选：{', '.join(known)}")
+    if not angles:
+        raise HTTPException(status_code=400, detail="至少选一个机位")
+    if len(angles) > len(known):
+        raise HTTPException(status_code=400, detail=f"一次最多 {len(known)} 个机位")
+    if body.elevation not in multiview.ELEVATION:
+        raise HTTPException(status_code=400,
+                            detail=f"俯仰只能是 {', '.join(multiview.ELEVATION)}")
+    if body.distance not in multiview.DISTANCE:
+        raise HTTPException(status_code=400,
+                            detail=f"距离只能是 {', '.join(multiview.DISTANCE)}")
+
+    seed = int(body.seed or 0) or int(time.time()) % 1_000_000_007
+    pairs = [(a, multiview.scene_angle_prompt(a, body.elevation, body.distance, body.extra))
+             for a in angles]
+    name = comfy.upload_image(src, prefix=f"canvas/angles_{sid}")
+    graph = multiview.build_scene_angles(
+        name, pairs, seed=seed,
+        prefix=f"canvas/scene_angles/{store.slug(ep)}_{sid}", save_prefix="a")
+    pid = comfy.submit(graph, f"{sid} 场景多视角")
+    hist = comfy.wait(pid, f"{sid} 场景多视角", timeout=3600)
+    files = sorted((f for f in comfy.produced(hist, ("images",))
+                    if f["filename"].endswith(".png")), key=lambda f: f["filename"])
+    if len(files) < len(pairs):
+        raise HTTPException(status_code=500, detail=f"只出了 {len(files)}/{len(pairs)} 张")
+
+    folder = _material_dir(ep, "scene")
+    base_name = str(sc.get("name") or sid)
+    used = {x.get("id") for x in data["scenes"]}
+    cards = []
+    for i, (angle, prompt) in enumerate(pairs):
+        dst = os.path.join(folder, f"{sid}_ang_{angle}_{seed}.png")
+        shutil.copy2(comfy.local_path(files[i]), dst)
+        cid = f"{sid}_{angle}"
+        n = 2
+        while cid in used:
+            cid = f"{sid}_{angle}{n}"
+            n += 1
+        used.add(cid)
+        card = {"id": cid, "name": f"{base_name} · {multiview.ANGLE_ZH.get(angle, angle)}",
+                "label": "", "look": sc.get("look") or "", "light": sc.get("light") or "",
+                "ref": dst, "sheets": {}, "from": sid, "angle": angle, "seed": seed,
+                "prompt": prompt}
+        data["scenes"].append(card)
+        cards.append(card)
+    store.write(ep, "scenes", data)
+    return {"ok": True, "cards": cards, "seed": seed,
+            "items": [{"path": c["ref"], "label": multiview.ANGLE_ZH.get(c["angle"], c["angle"])}
+                      for c in cards]}
 
 
 @app.post("/api/scene/{ep}/{sid}/clean")

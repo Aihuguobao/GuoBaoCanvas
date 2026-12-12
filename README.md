@@ -1,6 +1,6 @@
 # GuoBaoCanvas · 短剧画布 安装与运行手册
 
-> 当前版本 **V0.2** · 每次发布改了什么见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本 **V0.3** · 每次发布改了什么见 [CHANGELOG.md](CHANGELOG.md)
 
 > 目标读者：一台刚装好 Windows、什么都没配的新电脑。
 > 照这份文档做完，双击 `启动画布.bat` 就能在浏览器里打开画布。
@@ -12,6 +12,7 @@
 一个本地运行的**短剧创作工作台**，默认地址 `http://127.0.0.1:8766`：
 
 - 管理「集 / 角色 / 场景 / 镜头」的文案、参考图、提示词；
+- 场景卡能一键换机位：勾几个方位就出几张图，**每个方位一张场景卡**（正面 / 背面 / 左侧…），镜头里勾哪张用哪张，一镜里正反打不用拆镜；
 - 把参数拼成 ComfyUI 工作流，由 **ComfyUI** 真正跑模型出图 / 出片；
 - 画布自己**不跑模型、不占显存**，它只是驾驶舱。
 
@@ -55,7 +56,7 @@
 
 1. 打开上面任意一个地址
 2. 点 **Code → Download ZIP**；Gitee 是「克隆/下载」→「下载 ZIP」，下载前需要登录账号
-3. 解压到不含中文和空格的目录，例如 `D:\GuoBaoCanvas`
+3. 解压到**不含中文和空格**的目录，比如在某个盘的根目录下建一个 `GuoBaoCanvas` 文件夹（路径里有中文或空格，模型和 ffmpeg 会出问题）
 
 ### 方式二：用 git 克隆，以后升级只需一条命令
 
@@ -228,6 +229,10 @@ python -c "import fastapi, uvicorn, cv2, PIL, numpy, websockets, imageio_ffmpeg;
 | `QuadView_krea2_v1.safetensors` | 0.85 GB | 「生成四视角图」按钮 | 可选 |
 | `minimax_h3_fl2va_pruned_int8_convrot.safetensors` | 19.53 GB | **只在「用首帧出片」这条路线用** | 看情况 |
 | `minimax_h3_fl2v_turbo_8step…` | 1.82 GB | 同上，首帧出片的加速 LoRA | 看情况 |
+| `qwen_image_edit_2511_fp8mixed.safetensors` | 19.12 GB | **场景多视角**、生成组（表情 / 服装 / 道具）、场景去人 | 可选（要这几个才装） |
+| `qwen_2.5_vl_7b_fp8_scaled.safetensors` | 8.74 GB | 上面那条改图链的文本编码器 | 可选（同上） |
+| `qwen-image-edit-2511-multiple-angles-lora.safetensors` | 0.28 GB | 场景换机位靠它 | 可选（同上） |
+| `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | 0.79 GB | 上面那条链的 4 步加速，必须和多角度 LoRA 一起挂 | 可选（同上） |
 
 ### 6.4 只用「参考图出片」的话，可以省 21.4 GB
 
@@ -246,19 +251,31 @@ models\loras\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors        1.
 
 > `fl2va` 没有低显存档：显存不到 12 GB 时画布会禁用「用首帧出片」，装了大模型也跑不动，轻量包用户可以一起删。
 
-### 6.5 组件包里没有的：Qwen-Image-Edit「改图三件套」（可选）
+### 6.5 Qwen-Image-Edit 2511：场景多视角 / 生成组 / 场景去人（组件包里已带）
 
-「生成组（表情 / 服装 / 道具）」「把场景参考里的人去掉」这两个按钮用到的是 Qwen-Image-Edit 2511，
-**不在组件包里**，不装也不影响主流程（相关按钮会自动不显示）。想用再自己下：
+这四个文件（加共用 VAE 一共约 **29 GB**）现在**就在组件包里**，`一键部署.bat` 会一起装：
 
-| 文件 | 大小 | 放到 | 下载 |
+| 文件 | 大小 | 放到 | 干什么用 |
 |---|---|---|---|
-| `qwen_image_edit_2511_fp8mixed.safetensors` | 19.12 GB | `models\diffusion_models\` | [HF](https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) · [镜像](https://hf-mirror.com/Comfy-Org/Qwen-Image-Edit/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) |
-| `qwen_2.5_vl_7b_fp8_scaled.safetensors` | 8.74 GB | `models\text_encoders\` | [HF](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) · [镜像](https://hf-mirror.com/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) |
-| `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | 0.79 GB | `models\loras\` | [HF](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) · [镜像](https://hf-mirror.com/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) |
-| `qwen-image-edit-2511-multiple-angles-lora.safetensors` | 0.28 GB | `models\loras\` | [HF](https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors) · [镜像](https://hf-mirror.com/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors) |
+| `qwen_image_edit_2511_fp8mixed.safetensors` | 19.12 GB | `models\diffusion_models\` | 改图主模型 |
+| `qwen_2.5_vl_7b_fp8_scaled.safetensors` | 8.74 GB | `models\text_encoders\` | 改图链的文本编码器 |
+| `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | 0.79 GB | `models\loras\` | 4 步加速，必须和多角度 LoRA 一起挂 |
+| `qwen-image-edit-2511-multiple-angles-lora.safetensors` | 0.28 GB | `models\loras\` | 场景换机位 |
 
-> `qwen_image_vae.safetensors` 组件包里已经有了，不用重复下。
+`qwen_image_vae.safetensors` 两条链共用，包里本来就有。
+
+用到它们的是三处：**场景「生成多视角」**、角色「生成组（表情 / 服装 / 道具）」、「把主参考里的人去掉」。
+缺了不影响主流程：体检里「场景多视角」那一条会写出缺哪个文件，面板上对应的按钮变灰并注明缺的文件名。
+
+**嫌大可以删**：不用这三个功能的话，把上面四个文件从包里删掉再部署，能省 29 GB。
+用的是**旧版组件包**（没有这四个文件的），可以自己下：
+
+| 文件 | 下载 |
+|---|---|
+| `qwen_image_edit_2511_fp8mixed.safetensors` | [HF](https://huggingface.co/Comfy-Org/Qwen-Image-Edit/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) · [镜像](https://hf-mirror.com/Comfy-Org/Qwen-Image-Edit/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) |
+| `qwen_2.5_vl_7b_fp8_scaled.safetensors` | [HF](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) · [镜像](https://hf-mirror.com/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) |
+| `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | [HF](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) · [镜像](https://hf-mirror.com/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) |
+| `qwen-image-edit-2511-multiple-angles-lora.safetensors` | [HF](https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors) · [镜像](https://hf-mirror.com/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors) |
 
 ### 6.6 SageAttention（可选，出片快约 55%）
 

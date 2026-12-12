@@ -183,6 +183,15 @@ function qwenEditReady() {
   return !((S.env.models_optional_missing) || []).length
 }
 
+// 场景多视角要的那五个权重（后端 SCENE_ANGLE_MODELS）齐了没。
+// 它和 qwenEditReady 不完全是同一件事：那条是「整条 Qwen-Edit 链路缺不缺」，
+// 这里只问换机位这一个功能；后端没给 scene_angles（老服务）才退回前者。
+function sceneAnglesReady() {
+  const sa = S.env && S.env.scene_angles
+  if (!sa || !sa.items) return qwenEditReady()
+  return !!sa.ready
+}
+
 // 显存（GB）。从 ComfyUI /system_stats 拿；拿不到返回 0 = 未知，一切按"不拦"处理。
 function vramGb() {
   const v = S.env && S.env.vram && S.env.vram.total_gb
@@ -2441,9 +2450,11 @@ const SHEET_GROUPS = {
     ['turnaround', '参考图 · 主参考 / 拼接图'],
   ],
   scene: [
+    // 一张场景卡 = 一张主参考图。多机位由「多视角 · 换机位」生成成**独立场景卡**，
+    // 镜头那边勾哪张用哪张，正反打就勾两张。
+    // 正面 / 右侧 / 背面 / 左侧 / 广角建立镜 / 细节 六个手动上传格子已撤（V0.3）：
+    // 老版本传在里面的图不再显示，文件仍在 素材\<集>\场景\ 下，没被删。
     ['plate', '空镜 / 去人'],
-    ['front', '正面'], ['right', '右侧'], ['rear', '背面'], ['left', '左侧'],
-    ['wide', '广角建立镜'], ['detail', '细节'],
   ],
 }
 
@@ -2693,6 +2704,71 @@ function genBlock(o) {
   </div>`
 }
 
+// ---------------------------------------------------------------- 场景多视角（换机位）
+// 入口在右侧场景面板的「多视角 · 换机位」那一格：源图就是这张场景卡的主参考。
+// 一次生成，每个方位落成一张**独立的场景卡**（场景1=正面、场景2=背面…）；
+// 镜头里照旧勾选场景卡，一个镜头想正反打就同时勾正面和背面两张。
+// 参数和 POST /api/scene/{ep}/{sid}/angles 一一对应；提示词句式、三条硬依赖
+// （<sks> 句式 / 多角度 LoRA + Lightning / ModelSamplingAuraFlow 3.1）都在后端
+// core/multiview.build_scene_angles 里。
+const MV_ANGLES = [
+  ['front', '正面'], ['front_right', '右前'], ['right', '右侧'], ['back_right', '右后'],
+  ['back', '背面'], ['back_left', '左后'], ['left', '左侧'], ['front_left', '左前'],
+]
+const MV_ELEV = [['low', '低机位'], ['eye', '平视'], ['elevated', '抬高'], ['high', '高机位']]
+const MV_DIST = [['close', '近景'], ['medium', '中景'], ['wide', '远景']]
+const MV_EXTRA = '保持画面中所有内容的状态、位置以及光线氛围不变'
+// 面板里这几个控件共用一份状态：换一张场景卡时参数不用重填，方位默认四个正交机位。
+const mv = {
+  angles: new Set(['front', 'right', 'back', 'left']),
+  elev: 'eye', dist: 'medium', extra: MV_EXTRA, seed: '', busy: false,
+}
+
+// 方位 chips + 俯仰 + 距离 + 附加描述 + 种子。缺权重时整格保留、按钮灰掉并写明缺哪个文件。
+function mvControls(owner) {
+  const hasRef = !!owner.ref
+  const ready = sceneAnglesReady() && hasRef
+  const chips = MV_ANGLES.map(([k, zh]) =>
+    `<label class="chip${mv.angles.has(k) ? ' on' : ''}"><input type="checkbox" data-mv-ang="${k}"${mv.angles.has(k) ? ' checked' : ''}>${zh}</label>`).join('')
+  const sel = (key, opts, cur) => `<select data-mv="${key}" style="flex:1 1 0;min-width:0">${
+    opts.map(([k, zh]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${zh}</option>`).join('')}</select>`
+  const wantAngles = MV_ANGLES.filter(([k]) => mv.angles.has(k)).length
+  const missFiles = (((S.env && S.env.scene_angles) || {}).items || [])
+    .filter((x) => !x.exist).map((x) => x.file)
+  const why = !hasRef ? '先设一张主参考图：换机位的源图就是它'
+    : (!sceneAnglesReady() ? ('缺权重：' + (missFiles.join('、') || '设置 → 体检 里看「场景多视角」')) : '')
+  const missNote = (!hasRef || sceneAnglesReady()) ? ''
+    : `<div class="note" style="margin-top:4px">缺权重，这一项现在点不了：${esc(missFiles.join('、') || '见「设置 → 体检 → 场景多视角」')}</div>`
+  return `<div style="margin:2px 0 8px">
+    <div class="chips" style="margin-bottom:6px">${chips}</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+      <span class="meta" style="flex:none">俯仰</span>${sel('elev', MV_ELEV, mv.elev)}
+      <span class="meta" style="flex:none;margin-left:2px">距离</span>${sel('dist', MV_DIST, mv.dist)}
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+      <span class="meta" style="flex:none">种子</span>
+      <input type="text" data-mv="seed" placeholder="留空 = 每次随机" style="flex:1 1 0;min-width:0" value="${esc(mv.seed)}">
+      <button class="ghost" data-act="mvrandseed" style="flex:none;font-size:11px;padding:1px 8px">随机</button>
+    </div>
+    <div class="field" style="margin:0 0 6px"><label>附加描述 · 中文即可</label>
+      <input type="text" data-mv="extra" value="${esc(mv.extra)}"></div>
+    <button class="primary" data-act="genangles" data-g="angles" style="width:100%"${ready && wantAngles ? '' : ' disabled'}
+      title="${esc(why)}">生成多视角 · ${wantAngles} 个方位</button>
+    ${missNote}
+    <div class="meta" style="margin-top:4px">用主参考当源图，保住墙 / 家具 / 光向不变，只把机位转过去。</div>
+  </div>`
+}
+
+function anglesBlock(o) {
+  const n = MV_ANGLES.filter(([k]) => mv.angles.has(k)).length
+  return `<div class="sheet-sec">
+    <div class="sheet-head"><span>多视角 · 换机位</span>
+      <span class="meta">每个方位出一张新场景卡</span></div>
+    ${mvControls(o)}
+    <div class="meta">生成后这 ${n} 个方位会各自变成一张场景卡，去镜头面板勾选着用。</div>
+  </div>`
+}
+
 function entityPanel(kind, o, fieldDefs, note = '') {
   if (!o) return
   const groups = SHEET_GROUPS[kind]
@@ -2714,6 +2790,7 @@ function entityPanel(kind, o, fieldDefs, note = '') {
         <button type="button" class="ghost" data-act="entrandseed" style="padding:1px 9px;font-size:11px;flex:none">随机</button>
       </div></div>` : ''}
     ${kind === 'scene' ? genBlock(o) : ''}
+    ${kind === 'scene' ? anglesBlock(o) : ''}
     <div class="sheet-sec">
       <div class="sheet-head"><span>主参考 <b>${o.ref ? '已设' : '未设'}</b></span>
         <button class="primary" data-act="addref">上传并设为主参考</button></div>
@@ -2797,6 +2874,31 @@ function entityPanel(kind, o, fieldDefs, note = '') {
 
   const padBox = insp.querySelector('input[data-role="pad"]')
   if (padBox) padBox.onchange = () => { S.pad = padBox.checked }
+
+  // 场景多视角的控件：方位 chips / 俯仰 / 距离 / 附加描述 / 种子。
+  // 状态存在 mv 里（换卡不丢），这里只负责把改动写回去 + 按钮上的方位数跟着变。
+  insp.querySelectorAll('input[data-mv-ang]').forEach((el) => {
+    el.onchange = () => {
+      const k = el.dataset.mvAng
+      if (el.checked) mv.angles.add(k); else mv.angles.delete(k)
+      const chip = el.closest('.chip')
+      if (chip) chip.classList.toggle('on', el.checked)
+      const btn = insp.querySelector('button[data-act="genangles"]')
+      if (btn) {
+        const n = MV_ANGLES.filter(([x]) => mv.angles.has(x)).length
+        btn.textContent = `生成多视角 · ${n} 个方位`
+        btn.disabled = !n || !o.ref || !sceneAnglesReady()
+      }
+    }
+  })
+  insp.querySelectorAll('[data-mv="elev"],[data-mv="dist"],[data-mv="extra"],[data-mv="seed"]').forEach((el) => {
+    el.onchange = () => { mv[el.dataset.mv] = el.value }
+  })
+  const mvRand = insp.querySelector('button[data-act="mvrandseed"]')
+  if (mvRand) mvRand.onclick = () => {
+    const box = insp.querySelector('input[data-mv="seed"]')
+    if (box) { box.value = String(Math.floor(Math.random() * 4294967295)); mv.seed = box.value }
+  }
 
   insp.querySelectorAll('button[data-act]').forEach((btn) => {
     btn.onclick = async (e) => {
@@ -2886,6 +2988,38 @@ function entityPanel(kind, o, fieldDefs, note = '') {
           setGenStatus(`主参考图已生成 · 种子 ${r.seed || 0} · 画风 ${r.style || ''}`)
         } catch (e) {
           setGenStatus('✗ ' + String(e.message).slice(0, 200))
+          btn.disabled = false
+          btn.textContent = old
+        }
+        return
+      }
+
+      if (btn.dataset.act === 'genangles') {
+        // 场景换机位：源图固定是这张卡的主参考，一次提交跑完勾上的所有方位，
+        // 每个方位落成一张**新的场景卡**（场景1=正面、场景2=背面…）
+        if (!o.ref) { setGenStatus('先设一张主参考图：换机位的源图就是它'); return }
+        const angles = MV_ANGLES.map(([k]) => k).filter((k) => mv.angles.has(k))
+        if (!angles.length) { setGenStatus('至少勾一个方位'); return }
+        const seedBox = insp.querySelector('input[data-mv="seed"]')
+        const seed = Number(seedBox && seedBox.value) || 0
+        const old = btn.textContent
+        btn.disabled = true
+        btn.textContent = '生成中…'
+        setGenStatus(`换机位：${angles.length} 个，一次提交跑完，进度看左下角`)
+        try {
+          const r = await api(`/api/scene/${S.ep}/${o.id}/angles`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ angles, elevation: mv.elev, distance: mv.dist,
+                                   extra: mv.extra, seed }),
+          })
+          mv.seed = ''                 // 下次点生成换新种子，别拿同一颗重跑一遍
+          const names = (r.cards || []).map((c) => c.name)
+          await load()
+          toast(`已生成 ${names.length} 张场景卡：${names.join('、')}`)
+          setGenStatus(`✓ ${names.length} 张场景卡已建好 · 种子 ${r.seed}`)
+          return
+        } catch (e) {
+          setGenStatus('✗ ' + genErrText(e, '换机位失败'))
           btn.disabled = false
           btn.textContent = old
         }
@@ -3656,6 +3790,20 @@ function renderEnvReport(r) {
     if (m.hf) t.push(`<a href="${esc(m.hf)}" target="_blank" rel="noopener">HF 下载</a>`)
     if (m.mirror) t.push(`<a href="${esc(m.mirror)}" target="_blank" rel="noopener">hf-mirror 镜像</a>`)
     return t.join(' · ')
+  }
+  // 场景多视角单独一条：五个权重缺一个，「生成多视角」这个按钮就点不了
+  const sa = r.scene_angles
+  if (sa && sa.items && sa.items.length) {
+    if (sa.ready) {
+      parts.push(row('场景多视角', `${sa.items.length} 个权重都在，场景卡面板的「生成多视角」可用`, '', true))
+    } else {
+      parts.push(`<div style="margin:8px 0 2px">✘ <b>场景多视角</b> 缺 ${sa.missing.length} 个权重，这个按钮是灰的：</div>`)
+      parts.push('<div style="margin-left:14px">' + sa.items.filter((m) => !m.exist).map((m) => {
+        const links = hfLinks(m)
+        return `<div style="margin:2px 0">· ${esc(m.note)}<br><span style="opacity:.7">models\\${esc(m.subdir)}\\${esc(m.file)}</span>`
+          + (links ? `<br><span>下载：${links}</span>` : '') + '</div>'
+      }).join('') + '</div>')
+    }
   }
   if (r.ram && r.ram.total_gb) {
     parts.push(`<div style="margin:2px 0">✔ <b>内存</b> ${r.ram.total_gb} GB · 可用 ${r.ram.free_gb} GB</div>`)
