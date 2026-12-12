@@ -43,7 +43,6 @@
   </div>
 </div>
 <div id="toast" class="toast hidden"></div>
-<div id="updBar" class="updbar hidden"><span id="updText"></span><button id="updSync" type="button">更新画布</button><button id="updClose" type="button" title="不再提示这一版">×</button></div>
 
 <main>
   <aside id="assets">
@@ -77,8 +76,12 @@
 </div>
 <div id="logModal" class="modal hidden">
   <div class="modal-box">
-    <div class="modal-head"><span>更新记录</span><button id="logClose" class="ghost">关闭</button></div>
+    <div class="modal-head"><span id="logTitle">更新记录</span><button id="logClose" class="ghost">关闭</button></div>
     <div id="logBody" class="log-body"></div>
+    <div id="logFoot" class="log-foot" style="display:none">
+      <span id="logFootText" class="meta"></span>
+      <button id="logSync" type="button" class="primary">更新画布</button>
+    </div>
   </div>
 </div>
 

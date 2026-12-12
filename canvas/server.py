@@ -165,7 +165,7 @@ APP_REPO = "https://github.com/Aihuguobao/GuoBaoCanvas"
 # 写更新记录的规矩（别写进 CHANGELOG.md 本身，那份是给用户看的）：
 #   仓库根 CHANGELOG.md 追加一节，标题 `## V0.2 · 2026-12-07`，正文只写用户能看懂的
 #   改动和修复；不写代码路径、不写维护者怎么做、不写实测耗时。
-APP_VERSION = "0.2"
+APP_VERSION = "0.3"
 AUDIT_LOG = os.path.join(AGENT, "out", "audit.log")
 
 
@@ -325,18 +325,43 @@ def h3_encoder():
 
 
 @app.get("/api/changelog")
-def changelog():
-    """标题栏点版本号弹出的更新记录：把仓库根的 CHANGELOG.md 渲染成 HTML。
+def changelog(remote: int = 0):
+    """更新记录：把 CHANGELOG.md 渲染成 HTML。
 
     放在接口里而不是让前端自己读文件：静态目录只挂了 canvas/web，仓库根的文件取不到。
+
+    remote=1 时优先拿**仓库上那一版**的 CHANGELOG：提示「有新版本」时要把
+    「即将更新的那一版有什么坑」摆给用户看，拿本机这份等于只能看到他已经更新过的记录。
+    远端取不到（断网 / 仓库改过位置）就退回本机的，并在返回值里标明来源。
     """
-    path = os.path.join(AGENT, "CHANGELOG.md")
+    local_path = os.path.join(AGENT, "CHANGELOG.md")
+    text, source = "", "local"
+    if remote:
+        text = _remote_changelog()
+        if text:
+            source = "remote"
+    if not text:
+        try:
+            with open(local_path, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            return {"version": APP_VERSION, "source": "none",
+                    "html": "<p>没有找到 CHANGELOG.md</p>"}
+        source = "local"
+    return {"version": APP_VERSION, "source": source, "html": _md_to_html(text)}
+
+
+def _remote_changelog() -> str:
+    """从 GitHub 拉仓库根目录的 CHANGELOG.md 原文；失败返回空串（调用方退回本机那份）。"""
+    import urllib.request
+    url = (APP_REPO.replace("github.com", "raw.githubusercontent.com")
+           + "/master/CHANGELOG.md")
     try:
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-    except OSError:
-        return {"version": APP_VERSION, "html": "<p>没有找到 CHANGELOG.md</p>"}
-    return {"version": APP_VERSION, "html": _md_to_html(text)}
+        req = urllib.request.Request(url, headers={"User-Agent": "GuoBaoCanvas"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - 取不到就退回本机的
+        return ""
 
 
 @app.get("/api/version")

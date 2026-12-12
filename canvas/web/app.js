@@ -83,41 +83,16 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const fpath = (p) => '/api/file?path=' + encodeURIComponent(p)
 
-// 有新提交就提示一次（只提示，不自动改代码）。关掉之后同一版本不再弹。
+// 有新提交就把**更新记录直接弹出来**（只提示，不自动改代码）。
+// 以前只在顶栏挂一条「本机哈希 → 仓库哈希」，用户看不到这一版改了什么、有没有坑，
+// 很容易没准备就点了更新。现在：一进来就摊开更新内容，更新按钮也在那个弹框里。
 async function checkUpdate() {
   try {
     const r = await api('/api/version')
     if (!r.newer) return
     const key = 'updSkip_' + (r.remote || '')
     if (localStorage.getItem(key)) return
-    $('updText').textContent = `有新版本可用：本机 ${r.version} → 仓库 ${r.remote}`
-    $('updBar').classList.remove('hidden')
-    $('updClose').onclick = () => {
-      $('updBar').classList.add('hidden')
-      localStorage.setItem(key, '1')
-    }
-    const syncBtn = $('updSync')
-    if (syncBtn) syncBtn.onclick = async () => {
-      syncBtn.disabled = true
-      const old = syncBtn.textContent
-      syncBtn.textContent = '更新中…'
-      try {
-        const r2 = await api('/api/update', { method: 'POST' })
-        if (r2.ok) {
-          $('updText').textContent = `已更新到 ${r2.version}，重启画布后生效`
-          syncBtn.textContent = '已更新'
-          toast('画布已更新，点「重启画布.bat」生效')
-        } else {
-          $('updText').textContent = '更新失败：' + String(r2.log || '').slice(0, 160)
-          syncBtn.textContent = '重试'
-          syncBtn.disabled = false
-        }
-      } catch (e) {
-        $('updText').textContent = '更新失败：' + String(e.message).slice(0, 160)
-        syncBtn.textContent = old
-        syncBtn.disabled = false
-      }
-    }
+    await openChangelog({ newer: true, version: r.version, remote: r.remote, dismissKey: key })
   } catch (e) { /* 网络不通就不提示 */ }
 }
 checkUpdate()
@@ -3235,20 +3210,64 @@ function showModal(title, body, foot) {
 $('modalClose').onclick = () => $('modal').classList.add('hidden')
 $('modal').onclick = (e) => { if (e.target.id === 'modal') $('modal').classList.add('hidden') }
 
-// 标题栏的版本号：点一下看更新记录（渲染后的 CHANGELOG.md）
-$('verTag').onclick = async () => {
+// 更新记录弹框。opts.newer=true 时是「有新版本」的那次弹出：
+// 优先拿**仓库上那一版**的更新记录（看得到即将更新的内容），底部给「更新画布」。
+async function openChangelog(opts = {}) {
   const box = $('logBody')
+  const foot = $('logFoot')
+  const footText = $('logFootText')
+  const syncBtn = $('logSync')
+  $('logTitle').textContent = opts.newer ? '有新版本可用' : '更新记录'
   box.innerHTML = '<p>读取更新记录…</p>'
+  foot.style.display = opts.newer ? 'flex' : 'none'
+  if (opts.newer) {
+    footText.textContent = `本机 ${opts.version || ''} → 仓库 ${opts.remote || ''}：先看完这份记录，确认没有影响你现有素材的改动再更新`
+    syncBtn.disabled = false
+    syncBtn.textContent = '更新画布'
+  }
   $('logModal').classList.remove('hidden')
   try {
-    const r = await api('/api/changelog')
+    const r = await api('/api/changelog' + (opts.newer ? '?remote=1' : ''))
     box.innerHTML = r.html || '<p>更新记录是空的</p>'
+    if (opts.newer && r.source !== 'remote') {
+      footText.textContent = `本机 ${opts.version || ''} → 仓库 ${opts.remote || ''}：连不上仓库，下面是本机这份记录，可能不全`
+    }
   } catch (e) {
     box.innerHTML = '<p>读取更新记录失败：' + esc(String(e.message || e)) + '</p>'
   }
+  // 「关掉」= 这一版不再弹（只对自动弹出的那次生效，点版本号看记录不留痕）
+  $('logClose').onclick = () => {
+    $('logModal').classList.add('hidden')
+    if (opts.dismissKey) localStorage.setItem(opts.dismissKey, '1')
+  }
+  if (opts.newer) {
+    syncBtn.onclick = async () => {
+      syncBtn.disabled = true
+      const old = syncBtn.textContent
+      syncBtn.textContent = '更新中…'
+      try {
+        const r2 = await api('/api/update', { method: 'POST' })
+        if (r2.ok) {
+          footText.textContent = `已更新到 ${r2.version}，重启画布后生效`
+          syncBtn.textContent = '已更新'
+          toast('画布已更新，点「重启画布.bat」生效')
+        } else {
+          footText.textContent = '更新失败：' + String(r2.log || '').slice(0, 160)
+          syncBtn.textContent = '重试'
+          syncBtn.disabled = false
+        }
+      } catch (e) {
+        footText.textContent = '更新失败：' + String(e.message).slice(0, 160)
+        syncBtn.textContent = old
+        syncBtn.disabled = false
+      }
+    }
+  }
 }
-$('logClose').onclick = () => $('logModal').classList.add('hidden')
 $('logModal').onclick = (e) => { if (e.target.id === 'logModal') $('logModal').classList.add('hidden') }
+
+// 标题栏的版本号：点一下看本机这份更新记录（这里不自作主张弹更新）
+$('verTag').onclick = () => { openChangelog() }
 
 // ---------------------------------------------------------------- 视频播放器
 // 卡片里的预览是静音的自动循环，听声音得单独开一个播放器。
