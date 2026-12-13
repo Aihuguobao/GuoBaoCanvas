@@ -99,7 +99,8 @@ def _join(parts) -> str:
 
 
 def _words(text: str) -> int:
-    return len(re.findall(r"[A-Za-z0-9']+", text))
+    # 空字符串/None 都当 0 词：提示词构建任何一步返回空，不该在数词数这里炸掉整个接口
+    return len(re.findall(r"[A-Za-z0-9']+", str(text or "")))
 
 
 # ---------------------------------------------------------------- 生图
