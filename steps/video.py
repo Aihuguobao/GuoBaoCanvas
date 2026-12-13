@@ -302,11 +302,17 @@ def run(ep: str, sid: str, dry: bool = False, engine: str = "", force: bool = Fa
         return {"skipped": True, "path": st["video"]}
 
     beats = [b for b in (shot.get("beats") or []) if str(b).strip()]
-    # 三样里有一样就够：拍子 / 摘要 / 整段覆盖（raw_prompt 补上，
-    # 之前只看前两样，用户把整段提示词粘进「整段覆盖」后被这条拦死）
-    _summary = str((shot.get("video") or {}).get("summary") or "").strip()
-    _raw = str((shot.get("video") or {}).get("raw_prompt") or "").strip()
-    if not beats and not _summary and not _raw:
+    # 有没有内容只问 prompts.shot_has_content()：它按 video.mode 决定该看哪个框。
+    # 以前这里自己又判一遍（只看 拍子/摘要/整段），首帧提示词写满也照拦，
+    # 就是「写了提示词却报没写」那次的根因。
+    if not prompts.shot_has_content(shot):
+        _v_chk = shot.get("video") or {}
+        if str(_v_chk.get("fl2v_text") or "").strip():
+            raise RuntimeError(
+                f"{ep}/{sid} 的正文写在「首帧提示词」框里，但这一镜的模式是参考图出片"
+                f"（video.mode={prompts.shot_mode(shot)}）。两种情况二选一：\n"
+                f"  · 真要用首帧出片：把这一镜的 video.mode 改成 \"fl2v\"；\n"
+                f"  · 还是参考图出片：把正文挪进 摘要 / 拍子 / 整段覆盖。")
         raise RuntimeError(
             f"{ep}/{sid} 既没写摘要、也没写拍子、也没有整段覆盖：视频不知道要发生什么")
 

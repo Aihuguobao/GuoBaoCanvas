@@ -545,8 +545,7 @@ def preview_prompt(ep: str, sid: str, body: dict | None = None):
                             refs=[(r["label"], r["kind"]) for r in _krefs],
                             engine=engine, ref_full=_krefs)
         # 手写整段时，出片那边会把景别补在正文前面；预览必须做同样的事
-        _v = shot.get("video") or {}
-        if str(_v.get("fl2v_text") or "").strip():
+        if prompts.shot_text_field(shot) == "fl2v_text":
             _framing = prompts.fl2v_framing(shot)
             _lines = []
             if _framing:
@@ -2163,6 +2162,21 @@ def gen_video(ep: str, sid: str, body: dict):
     _mode = str((body or {}).get("mode") or "").lower()
     if _mode not in ("ref2v", "fl2v"):
         _mode = "fl2v" if (body or {}).get("engine") == "h3fl2v" else "ref2v"
+    # 和这一镜记录的模式对齐：数据里有 mode 就以数据为准（不一致直接报清楚，
+    # 不能按请求静默走 —— 那样出出来的片和面板上显示的页签会对不上）；
+    # 数据里没写过才认请求，并补写回去。
+    _rec_mode = prompts.shot_mode(shot)
+    _rec_raw = str((shot.get("video") or {}).get("mode") or "").strip()
+    if _rec_raw and _rec_mode != _mode:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"这一镜记录的是「{'首帧出片' if _rec_mode == 'fl2v' else '参考图出片'}」"
+                    f"（video.mode={_rec_raw}），但这次请求要走"
+                    f"「{'首帧出片' if _mode == 'fl2v' else '参考图出片'}」。\n"
+                    f"先把面板上的页签切到对应那一页再出片。"))
+    if not _rec_raw:
+        store.update_shot(ep, sid, video={"mode": _mode})
+        shot = store.shot(ep, sid)
     if _mode == "fl2v":
         engine = "h3fl2v"
         # 首帧模式必须有画布确认过的首帧，否则当场拒绝（否则后台几分钟后才报错）

@@ -258,6 +258,44 @@ def image_prompt_ref(shot: dict, style: str, refs: list[tuple[str, str]] | None 
 
 
 # ---------------------------------------------------------------- 视频
+
+# 「这一镜怎么出片」和「用哪段文字」只允许有一个来源。
+# 以前出片前的闸门、提示词构建、画布预览各判各的：加个字段就得改三处，
+# 漏一处就是「写了提示词却报没写」。现在全部走下面三个函数。
+
+def shot_mode(shot: dict) -> str:
+    """这一镜的出片方式：只认 shot.video.mode（"fl2v" 首帧 / "ref2v" 参考图）。
+
+    历史值 / 没写过一律按 ref2v，避免老数据悄悄换路径。
+    """
+    v = (shot or {}).get("video") or {}
+    m = str(v.get("mode") or "").strip().lower()
+    return "fl2v" if m in ("fl2v", "fl2va", "i2v", "h3fl2v") else "ref2v"
+
+
+def shot_text_field(shot: dict) -> str:
+    """这一镜的正文取自哪个字段：fl2v 模式下是 "fl2v_text"，否则 "sections"。"""
+    v = (shot or {}).get("video") or {}
+    if shot_mode(shot) == "fl2v" and str(v.get("fl2v_text") or "").strip():
+        return "fl2v_text"
+    return "sections"
+
+
+def shot_has_content(shot: dict) -> bool:
+    """这一镜有没有可出片的内容 —— 闸门只认这一个判断。
+
+    fl2v：正文框（fl2v_text）有字就算有；没写也允许走六段。
+    其他模式：只认 拍子 / 摘要 / 整段覆盖，**不认 fl2v_text**（那是首帧页签的框）。
+    """
+    v = (shot or {}).get("video") or {}
+    if shot_text_field(shot) == "fl2v_text":
+        return True
+    if any(str(b).strip() for b in (shot.get("beats") or [])):
+        return True
+    return bool(str(v.get("summary") or "").strip()
+                or str(v.get("raw_prompt") or "").strip())
+
+
 def video_prompt(shot: dict, style: str, engine: str = "h3ref") -> str:
     """按引擎出视频提示词。
 
@@ -289,10 +327,11 @@ def _h3_official(shot: dict, style: str) -> str:
       4. non_diegetic_music：只写配器/速度/力度，没有写 N/A
     """
     v = shot.get("video") or {}
-    # 首帧模式手写整段（画布「首帧提示词」框）：有就原样用，不再拼六段。
-    # 但保留项要接上——用户填了「哪些东西不能变」，不该因为改用整段就被丢掉。
+    # 首帧模式手写整段（画布「首帧提示词」框）：**只在 fl2v 模式下**原样用。
+    # 别的模式即使这个框里有旧内容也不读 —— 否则切一次页签，正文就被它顶掉了。
+    # 保留项要接上——用户填了「哪些东西不能变」，不该因为改用整段就被丢掉。
     # 顺序：项目级全剧保留项在前，本镜保留项在后；两者相同只留一份。
-    if str(v.get("fl2v_text") or "").strip():
+    if shot_text_field(shot) == "fl2v_text":
         base = str(v["fl2v_text"]).strip()
         keeps = []
         for item in (str(shot.get("_retention") or "").strip(),
