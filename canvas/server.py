@@ -207,6 +207,9 @@ class ShotPatch(BaseModel):
     characters: list[str] | None = None
     scenes: list[str] | None = None
     props: list[str] | None = None
+    # 本镜画风：前端选预设存 id，选「自定义」存整句。少这个字段时 pydantic 会静默丢掉，
+    # 接口还回 200 changed:[]，画风永远退回项目那条（选什么都一样）。
+    style: str | None = None
 
 
 def _safe(path: str) -> str:
