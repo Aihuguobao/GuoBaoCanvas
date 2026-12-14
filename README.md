@@ -1,6 +1,6 @@
 # GuoBaoCanvas · 短剧画布 安装与运行手册
 
-> 当前版本 **V0.3** · 每次发布改了什么见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本 **V0.31** · 每次发布改了什么见 [CHANGELOG.md](CHANGELOG.md)
 
 > 目标读者：一台刚装好 Windows、什么都没配的新电脑。
 > 照这份文档做完，双击 `启动画布.bat` 就能在浏览器里打开画布。
@@ -522,4 +522,3 @@ GuoBaoCanvas\
 | ComfyUI | 0.42.1 |
 | 画布端口 | 8766 |
  
-

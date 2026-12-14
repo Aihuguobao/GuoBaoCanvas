@@ -165,7 +165,7 @@ APP_REPO = "https://github.com/Aihuguobao/GuoBaoCanvas"
 # 写更新记录的规矩（别写进 CHANGELOG.md 本身，那份是给用户看的）：
 #   仓库根 CHANGELOG.md 追加一节，标题 `## V0.2 · 2026-12-07`，正文只写用户能看懂的
 #   改动和修复；不写代码路径、不写维护者怎么做、不写实测耗时。
-APP_VERSION = "0.3"
+APP_VERSION = "0.31"
 AUDIT_LOG = os.path.join(AGENT, "out", "audit.log")
 
 
