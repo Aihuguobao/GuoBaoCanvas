@@ -810,38 +810,13 @@ def video_text_for(ep: str, shot: dict, proj: dict) -> tuple[str, list[dict]]:
 
     ref_list = refs_mod.shot_refs(ep, shot)
     s = dict(shot)
-    # 允许整段覆盖：填了 raw_prompt 就原样发（只做标签归一），
-    # 用来对照官方模板那种行内指派写法
+    # 整段覆盖：填了 raw_prompt 就原样发，一个字都不加工。
+    # 这一格是给外部 AI 生成好的完整提示词贴进来的——不换标签、不补段、不加 priority 句。
+    # 理由：只要动了它，"我填的"和"发出去的"就不是同一份，对照实验和排查都失去基准。
+    # 需要标签归一/自动段落就在上面用六段，别用这一格。
     raw = str((shot.get("video") or {}).get("raw_prompt") or "").strip()
     if raw:
-        text, _ = bind_names(raw, ref_list)
-        # 手写整段通常一个 <Subject> / <Picture> 都不提 → 8 张图等于没有任何文字绑定，
-        # 模型对它们的取用完全自由（实测：同一张哑铃卡，S05 用上了、S12 没用上）。
-        #
-        # 第二次修：第一版把 subject_definitions 整块放在**最前面**，
-        # 结果道具的长描述占了开头、被模型当成重点——S12 里哑铃被放大、男主只剩半个身子、
-        # 脑袋还接错位置。改成：
-        #   ① 绑定块放**末尾**，开头仍然是用户写的动作和景别；
-        #   ② 道具只写"是哪张图里的那一件"，不复述外观长描述（图自己会描述）；
-        #   ③ 末尾补一句优先级：人物和动作是本镜重点，道具只是陪衬、不许改构图。
-        if "<Subject" not in text and ref_list:
-            _s = dict(s)
-            _s["_retention"] = str(proj.get("retention") or "").strip()
-            _style = shot.get("style") or proj.get("style") or "cgphoto"
-            _full = h3_ref_prompt(_s, _style, ref_list)
-            _hit = re.search(r"subject_definitions:\n(.*?)\n\n", _full, re.S)
-            if _hit:
-                _lines = []
-                for _ln in _hit.group(1).strip().splitlines():
-                    if " is the prop defined by " in _ln:
-                        _ln = re.sub(r": .*?\. Only this single object",
-                                     ". Only this single object", _ln)
-                    _lines.append(_ln)
-                text = (text.rstrip() + "\n\nsubject_definitions:\n" + "\n".join(_lines)
-                        + "\n\npriority: the people and the action described above are the subject of "
-                          "this shot; framing, faces and bodies follow that description. The prop is a "
-                          "supporting object only and never changes the framing.")
-        return text, ref_list
+        return raw, ref_list
     s["_retention"] = str(proj.get("retention") or "").strip()
     style = shot.get("style") or proj.get("style") or "cgphoto"
     text = h3_ref_prompt(s, style, ref_list)
